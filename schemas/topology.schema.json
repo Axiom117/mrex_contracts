@@ -1,14 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:mrex:contracts:topology:0.1.0",
+  "$id": "urn:mrex:contracts:topology:0.2.0",
   "title": "Topology",
-  "description": "Abstract mechanism topology produced by type synthesis (B) and consumed by voxel modularization (C): nodes (links), joints (edges), limb decomposition, and the realized screw system. Discrete/voxel instantiation is intentionally NOT part of this contract.",
+  "description": "Abstract mechanism topology produced by type synthesis (B) and consumed by voxel modularization (C): nodes (links), joints (edges), limb decomposition, and the realized screw system. Discrete/voxel instantiation is intentionally NOT part of this contract. v0.2.0 extends v0.1.0 to accept the concrete emitter in mrex_type_synthesis: `meta` is optional (strongly recommended), `screw_system.convention` is allowed, a joint may declare its type as `kind` (contract) or `type` (emitter alias), a joint `axis` may be a 3-vector unit direction or a 6-vector unit screw, `from`/`to` are optional, and `closed_loops` may use `joints` (joint ids) or `path` (node+joint id sequence).",
   "type": "object",
-  "required": ["meta", "kind", "dof", "nodes", "joints", "screw_system"],
+  "required": ["kind", "dof", "nodes", "joints", "screw_system"],
   "additionalProperties": false,
   "properties": {
     "meta": {
       "type": "object",
+      "description": "Document metadata. Optional for backward/forward compatibility, but every producer SHOULD emit it (schema_version drives version negotiation).",
       "required": ["schema_version", "topology_id"],
       "additionalProperties": false,
       "properties": {
@@ -28,6 +29,7 @@
       "required": ["S", "W"],
       "additionalProperties": false,
       "properties": {
+        "convention": {"type": "string", "description": "Screw-storage convention tag, e.g. 'linear-first' (mrex_type_synthesis) or 'murray-linear-first'."},
         "S": {"type": "array", "items": {"$ref": "#/$defs/vec6"}},
         "W": {"type": "array", "items": {"$ref": "#/$defs/vec6"}}
       }
@@ -49,17 +51,25 @@
     },
     "joints": {
       "type": "array",
-      "description": "Edges of the mechanism (kinematic pairs).",
+      "description": "Edges of the mechanism (kinematic pairs). A joint declares its type via `kind` (contract) or `type` (type-synthesis emitter alias); `from`/`to` are optional and, when absent, are derivable from `limbs`/`closed_loops`.",
       "items": {
         "type": "object",
-        "required": ["id", "kind", "from", "to"],
+        "required": ["id"],
+        "anyOf": [{"required": ["kind"]}, {"required": ["type"]}],
         "additionalProperties": false,
         "properties": {
           "id": {"type": "string"},
           "kind": {"enum": ["revolute", "prismatic", "universal", "spherical", "cylindrical", "planar", "helical", "rigid"]},
-          "from": {"type": "string", "description": "node id"},
-          "to": {"type": "string", "description": "node id"},
-          "axis": {"$ref": "#/$defs/vec6", "description": "Joint unit screw (linear-first); zero-direction for rigid."},
+          "type": {"enum": ["revolute", "prismatic", "universal", "spherical", "cylindrical", "planar", "helical", "rigid"], "description": "Alias of `kind`, emitted by mrex_type_synthesis."},
+          "from": {"type": "string", "description": "node id (optional)"},
+          "to": {"type": "string", "description": "node id (optional)"},
+          "axis": {
+            "description": "Joint axis: a 3-vector unit direction (type-synthesis emitter) or a 6-vector unit screw (contract, linear-first).",
+            "oneOf": [
+              {"$ref": "#/$defs/vec3"},
+              {"$ref": "#/$defs/vec6"}
+            ]
+          },
           "point": {"$ref": "#/$defs/vec3", "description": "A point on the joint axis (revolute/cylindrical/helical)."},
           "range": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
           "actuated": {"type": "boolean"},
@@ -84,14 +94,16 @@
     },
     "closed_loops": {
       "type": "array",
-      "description": "Independent closed loops (for closed-chain constraint assembly).",
+      "description": "Independent closed loops (for closed-chain constraint assembly). Each loop lists its joint ids (`joints`) or a full node/joint cycle (`path`).",
       "items": {
         "type": "object",
-        "required": ["id", "joints"],
+        "required": ["id"],
+        "anyOf": [{"required": ["joints"]}, {"required": ["path"]}],
         "additionalProperties": false,
         "properties": {
           "id": {"type": "string"},
-          "joints": {"type": "array", "items": {"type": "string"}}
+          "joints": {"type": "array", "items": {"type": "string"}},
+          "path": {"type": "array", "items": {"type": "string"}, "description": "Ordered path of node and joint ids (type-synthesis emitter); the loop starts and ends at the base node."}
         }
       }
     },

@@ -22,7 +22,7 @@ Each stage is an independent module (separate repo). They communicate **only** t
 | --- | --- | --- |
 | `TaskDescriptor` | data source ↔ A+B | `schemas/task_descriptor.schema.json` (v0.2.0) |
 | `TaskRequirement` | A+B (+ → D) | `schemas/task_requirement.schema.json` (v0.1.0) |
-| `Topology` | A+B → C | `schemas/topology.schema.json` (v0.1.0) |
+| `Topology` | A+B → C | `schemas/topology.schema.json` (v0.2.0) |
 | `MechanismDescription` | C → D / IV | `schemas/mechanism_description.schema.json` (v0.1.0) |
 | `Evaluation` | D | `schemas/evaluation.schema.json` (v0.1.0) |
 
@@ -53,8 +53,25 @@ Conventions (units, pose, screw ordering, ids, versioning) are authoritative in 
 ## Status
 
 - `TaskDescriptor` v0.2.0 — stable draft.
+- `Topology` v0.2.0 — draft; extended to accept the concrete `mrex_type_synthesis` emitter (see below).
 - Other contracts v0.1.0 — **drafts**; `MechanismDescription` pending IV-chapter ratification.
 - Python (pydantic) model bindings planned; the JSON Schemas are authoritative.
+
+## Topology shape (v0.2.0)
+
+`Topology` v0.2.0 is a **superset** of v0.1.0: every v0.1.0 document stays valid, and the concrete
+emitter in `mrex_type_synthesis` (`out/topology.json`, milestone D6, 2026-10-10) validates too. The
+relaxations, in one place:
+
+- `meta` is **optional** (was required) — producers SHOULD still emit `schema_version` / `topology_id`.
+- `screw_system.convention` is now allowed (`linear-first` / `murray-linear-first`).
+- A joint declares its type as `kind` (contract) **or** `type` (type-synthesis alias); at least one is required.
+- A joint `axis` may be a **3-vector** unit direction (emitter) or a **6-vector** unit screw (contract).
+- Joint `from` / `to` are **optional** (derivable from `limbs` / `closed_loops`).
+- `closed_loops[]` may give its joint ids as `joints` (contract) **or** a node+joint cycle as `path` (emitter).
+
+`examples/topology_type_synthesis_5dof.yaml` locks the emitter shape; `examples/topology.example.yaml`
+and the two `mrex_modularization` examples lock the contract shape.
 
 ## Open items
 
@@ -68,10 +85,12 @@ Recorded here because consumers already code against the drafts.
 2. **No module `type` value for `Pin` / `Adaptor` / `Manipulator`.** The example exercises only
    `base` / `frame` / `joint` / `tool` (plus `custom`). C emits `custom` with a `MREX-*` `model`
    id until the vocabulary grows.
-3. **Producers are not yet writing contract documents everywhere.** `mrex_type_synthesis` writes
-   intermediate `candidates.json` / `validation.json` and not yet a contract `Topology`
-   (milestone D6), so C's example topologies remain hand-written; and nothing yet emits a real
-   `Evaluation` from an end-to-end run.
+3. **Producers are not yet writing contract documents everywhere.** `mrex_type_synthesis` now
+   emits a contract-shaped `Topology` (`out/topology.json`, milestone D6, 2026-10-10) that
+   validates against `topology` v0.2.0; it does not yet emit the recommended `meta` block
+   (`schema_version` / `topology_id`), so C still uses hand-written example topologies until it
+   consumes the real file (its milestone M7). Nothing yet emits a real `Evaluation` from an
+   end-to-end run.
 
 ## References
 

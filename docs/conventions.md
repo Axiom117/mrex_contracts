@@ -56,6 +56,11 @@ Joint axes:
 - prismatic: `v` is the unit direction, `w = 0`.
 - rigid / locked: zero 6-vector, angular part zero.
 
+`Topology` also accepts a **3-vector unit direction** for `joints[].axis` (the
+`mrex_type_synthesis` emitter form: a bare axis direction plus, for revolute joints, a `point`),
+in addition to the 6-vector unit screw. Consumers that need a screw expand the 3-vector to
+`[0; s]` (prismatic) or `[p x s; s]` (revolute, with the joint `point`). See §8.
+
 ## 5. Identifiers
 
 - All ids are **strings**, unique within their document.
@@ -70,4 +75,23 @@ Joint axes:
 
 ## 7. Status
 
-All contracts except `TaskDescriptor` (v0.2.0) are **v0.1.0 drafts**. `MechanismDescription` is provisional until the chapter-IV symbolic-kinematics DSL is formally specified.
+All contracts except `TaskDescriptor` (v0.2.0) and `Topology` (v0.2.0) are **v0.1.0 drafts**.
+`MechanismDescription` is provisional until the chapter-IV symbolic-kinematics DSL is formally
+specified.
+
+## 8. Topology shape variants (v0.2.0)
+
+`Topology` v0.2.0 is a superset of v0.1.0 so that both the contract form and the concrete
+`mrex_type_synthesis` emitter (`out/topology.json`) validate:
+
+| Field | Contract form | Emitter form (accepted) |
+| --- | --- | --- |
+| `meta` | required | optional (SHOULD be emitted) |
+| `screw_system.convention` | absent | `linear-first` |
+| joint type | `kind` | `type` (alias) |
+| joint `axis` | 6-vector unit screw | 3-vector unit direction |
+| joint `from` / `to` | required | optional (derivable) |
+| `closed_loops[]` | `joints` (joint ids) | `path` (node+joint cycle) |
+
+When both forms can express the same thing, prefer the contract form; the emitter form is accepted
+for drop-in compatibility and is expected to converge as producers mature (see README open items).
