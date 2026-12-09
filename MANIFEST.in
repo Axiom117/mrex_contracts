@@ -1,0 +1,17 @@
+# Source distributions must carry the whole L0 layer, not just the Python files:
+# MATLAB/C# consumers and the kernel read the language-neutral assets as files.
+include VERSION
+include README.md
+include pyproject.toml
+
+recursive-include schemas *.json
+recursive-include spi *.yaml
+recursive-include grammar *.yaml
+recursive-include matlab *.m
+recursive-include examples *.yaml
+recursive-include tests *.py *.hex *.json
+
+exclude dist/*
+exclude .venv/*
+exclude .pytest_cache/*
+global-exclude __pycache__ *.py[cod] .DS_Store

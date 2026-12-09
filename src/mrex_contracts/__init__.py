@@ -12,6 +12,10 @@ Two kinds of asset live here, and nothing else:
 
 The MATLAB mirror of every frame lives in ``matlab/+mrex/+contracts/``; both
 sides are pinned to the same bytes by ``tests/fixtures/*.golden.hex``.
+
+Language-neutral assets (``schemas/``, ``spi/``, ``grammar/``) are files, not
+imports. :mod:`mrex_contracts.paths` locates them via ``MREX_CONTRACTS_DIR`` so
+non-Python consumers never hardcode ``../../contracts``.
 """
 
 from .frames import (
@@ -24,6 +28,7 @@ from .frames import (
     ToolStateFlags,
     TrajectoryPoint,
 )
+from .paths import ContractAssetsNotFound, asset, contracts_dir, try_contracts_dir
 from .spi import IEndEffectorDriver, IKinematicModel, IManipulatorDriver
 
 __version__ = "0.1.0"
@@ -41,4 +46,8 @@ __all__ = [
     "IEndEffectorDriver",
     "IKinematicModel",
     "IManipulatorDriver",
+    "ContractAssetsNotFound",
+    "asset",
+    "contracts_dir",
+    "try_contracts_dir",
 ]

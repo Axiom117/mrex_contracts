@@ -141,6 +141,38 @@ bytes = pose.pack();                          % object -> 64 uint8
 s = pose.toStruct();                          % plain struct for legacy code
 ```
 
+## Packaging
+
+```bash
+uv build      # -> dist/mrex_contracts-<ver>-py3-none-any.whl + .tar.gz
+```
+
+- **wheel** carries the Python bindings only (frames, SPI protocols, path helpers). Import it and
+  use it; it needs no checkout.
+- **sdist** carries the whole L0 layer — `VERSION`, `schemas/`, `spi/`, `matlab/`, `examples/`,
+  `tests/` — because a source consumer also needs the language-neutral assets and the MATLAB SDK.
+
+A Python module cannot tell MATLAB where the YAML lives, so asset addressing is dual-track
+(6.2 §2.1): the kernel injects `MREX_CONTRACTS_DIR`, and the Python side reads it through
+`mrex_contracts.paths` instead of hardcoding `../../contracts`.
+
+```python
+from mrex_contracts import asset, contracts_dir
+
+contracts_dir()                                  # MREX_CONTRACTS_DIR, else the checkout
+asset("schemas", "manifest.schema.json")         # resolve any language-neutral file
+```
+
+Resolution order: `MREX_CONTRACTS_DIR` → checkout discovered above the module (editable installs
+and runs from the repo) → `ContractAssetsNotFound` with an actionable message. A wheel-only install
+has no assets *by design*: point `MREX_CONTRACTS_DIR` at the contracts checkout.
+
+Installing for a subrepo — no relative paths anywhere in its code:
+
+```bash
+uv pip install -e ../mrex_contracts     # editable: assets resolved by walking up
+```
+
 ## Layout
 
 ```
@@ -155,7 +187,8 @@ mrex_contracts/
 │   └── IKinematicModel.yaml
 ├── src/mrex_contracts/
 │   ├── frames.py                            # Pose6D / ToolState / ManipulatorState / TrajectoryPoint
-│   └── spi.py                               # IManipulatorDriver / IEndEffectorDriver / IKinematicModel
+│   ├── spi.py                               # IManipulatorDriver / IEndEffectorDriver / IKinematicModel
+│   └── paths.py                             # MREX_CONTRACTS_DIR dual-track asset lookup
 ├── matlab/+mrex/+contracts/                 # struct mapping + pack/unpack per frame
 ├── examples/
 │   ├── manifest.hal_microsupport.example.yaml           # python_adapter, priority 100
@@ -168,7 +201,10 @@ mrex_contracts/
 │   ├── test_spi_spec.py                     # spi/*.yaml ↔ Python Protocol binding
 │   ├── test_package.py                      # version / export / MATLAB-mirror checks
 │   ├── test_matlab_parity.py                # runs the MATLAB suite when installed
+│   ├── test_paths.py                        # dual-track asset resolution
+│   ├── test_distribution.py                 # wheel/sdist completeness + isolated import
 │   └── fixtures/*.golden.{hex,json}         # bytes pinned across Python and MATLAB
+├── MANIFEST.in                              # sdist carries the whole L0 layer
 └── README.md
 ```
 
@@ -183,6 +219,8 @@ isolation. Documents may be JSON or YAML; schemas validate the parsed object.
 - SPI protocols — `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` implemented in
   both the language-neutral `spi/*.yaml` specs and Python protocols, bound by tests;
   `IPlugin` deferred to the kernel lifecycle work.
+- Packaging: wheel + sdist verified by `tests/test_distribution.py` (sdist completeness, isolated
+  wheel import from an unrelated cwd).
 - Python (pydantic) bindings planned for the text contracts; the JSON Schemas stay authoritative.
 
 ## Tests
