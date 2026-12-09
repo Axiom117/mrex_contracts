@@ -5,14 +5,18 @@ class does not implement the whole surface before it ever calls into it.
 """
 from __future__ import annotations
 
-from typing import Any
+from pathlib import Path
+from typing import Any, Mapping
 
 import pytest
 
 from mrex_contracts import (
+    HealthStatus,
     IEndEffectorDriver,
     IKinematicModel,
     IManipulatorDriver,
+    IPlugin,
+    KernelContext,
     ManipulatorState,
     Pose6D,
     ToolState,
@@ -104,3 +108,58 @@ def test_partial_driver_is_rejected():
             return True
 
     assert not isinstance(OnlyConnect(), IManipulatorDriver)
+
+
+class FakePlugin:
+    def __init__(self) -> None:
+        self.initialized: KernelContext | None = None
+
+    def initialize(self, context: KernelContext) -> None:
+        self.initialized = context
+
+    def start(self) -> None:
+        return None
+
+    def stop(self) -> None:
+        return None
+
+    def health_check(self) -> HealthStatus:
+        return HealthStatus.ok()
+
+
+class FakeContext:
+    plugin_id = "demo"
+    config: Mapping[str, Any] = {}
+    contracts_dir = Path(".")
+
+
+def test_plugin_is_structural():
+    plugin = FakePlugin()
+    assert isinstance(plugin, IPlugin)
+    assert plugin.health_check().is_healthy
+
+
+def test_plugin_without_lifecycle_hooks_is_rejected():
+    class OnlyStart:
+        def start(self) -> None:
+            return None
+
+    assert not isinstance(OnlyStart(), IPlugin)
+
+
+def test_kernel_context_is_structural():
+    assert isinstance(FakeContext(), KernelContext)
+
+
+def test_context_missing_a_member_is_rejected():
+    class Partial:
+        plugin_id = "demo"
+
+    assert not isinstance(Partial(), KernelContext)
+
+
+def test_initialize_receives_the_context():
+    plugin = FakePlugin()
+    context = FakeContext()
+    plugin.initialize(context)
+    assert plugin.initialized is context

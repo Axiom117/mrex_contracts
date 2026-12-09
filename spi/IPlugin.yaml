@@ -1,0 +1,42 @@
+# Language-neutral SPI spec (6.2 §2.3). Authoritative method surface: the Python
+# Protocol in src/mrex_contracts/spi.py and every plugin implementation must match.
+#
+# IPlugin is not routable: it is not in manifest `provides[].interface` and the
+# kernel never arbitrates between providers. Every plugin implements it; the
+# kernel drives it.
+interface: IPlugin
+version: 0.1.0
+summary: >-
+  Lifecycle every plugin implements, whatever its runtime (in-process Python,
+  isolated Python adapter, or headless MATLAB worker).
+implemented_by:
+  - MicrosupportTcpDriver
+  - MockManipulatorDriver
+  - Ur3eDriver
+notes: >-
+  The kernel drives initialize -> start -> stop, and may call stop() twice or
+  from Faulted, so stop() must be idempotent and must release every handle
+  (sockets, serial ports, child processes) to allow in-place reload.
+  initialize() receives a KernelContext carrying plugin_id, config and
+  contracts_dir; it must only pre-check resources, never spawn threads or
+  workers - that is start()'s job, so a plugin can be resolved without being
+  activated. The L2 service handles (blackboard, event bus, artifact store)
+  join KernelContext once T-C1..C3 define them; that is additive.
+methods:
+  - name: initialize
+    summary: >-
+      Inject configuration and handles and pre-check resources. No threads or
+      child processes.
+    params:
+      - name: context
+        type: KernelContext
+    returns: none
+  - name: start
+    summary: Activate the plugin and begin any streaming or worker processes.
+    returns: none
+  - name: stop
+    summary: Release all resources. Safe to call twice, from any state.
+    returns: none
+  - name: health_check
+    summary: Current liveness plus the most recent error code.
+    returns: HealthStatus

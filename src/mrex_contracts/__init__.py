@@ -28,8 +28,9 @@ from .frames import (
     ToolStateFlags,
     TrajectoryPoint,
 )
+from .health import HealthState, HealthStatus
 from .paths import ContractAssetsNotFound, asset, contracts_dir, try_contracts_dir
-from .spi import IEndEffectorDriver, IKinematicModel, IManipulatorDriver
+from .spi import IEndEffectorDriver, IKinematicModel, IManipulatorDriver, IPlugin, KernelContext
 
 __version__ = "0.1.0"
 
@@ -43,9 +44,13 @@ __all__ = [
     "ToolState",
     "ToolStateFlags",
     "TrajectoryPoint",
+    "HealthState",
+    "HealthStatus",
     "IEndEffectorDriver",
     "IKinematicModel",
     "IManipulatorDriver",
+    "IPlugin",
+    "KernelContext",
     "ContractAssetsNotFound",
     "asset",
     "contracts_dir",

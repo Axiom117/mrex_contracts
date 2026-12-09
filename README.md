@@ -117,14 +117,28 @@ reachability are domain questions and stay out of the wire format.
 Callers program against protocols, never concrete classes, so a real driver, a
 headless MATLAB solver and an offline mock are interchangeable:
 
+- `IPlugin` — `initialize(context)` / `start` / `stop` / `health_check`. Every plugin
+  implements it; the kernel drives it. It is not routable, so it is absent from
+  `provides[].interface`.
 - `IManipulatorDriver` — `connect` / `disconnect` / `set_servo_enabled` /
   `stream_trajectory_point` / `get_state` / `emergency_stop`
 - `IEndEffectorDriver` — `set_mode` / `get_status` / `reset`
 - `IKinematicModel` — `get_model_info` / `forward_kinematics` / `inverse_kinematics` /
   `compute_jacobian`
 
-They are `runtime_checkable`, so the kernel can reject an incomplete plugin before
-calling into it.
+`KernelContext` is what the kernel hands `initialize`: `plugin_id`, `config`,
+`contracts_dir` (the same path `MREX_CONTRACTS_DIR` carries). Its L2 handle members
+(blackboard, event bus, artifact store) are added once T-C1..C3 exist — safe,
+because the kernel is the only implementer; `IPlugin` is the opposite case (every
+plugin implements it) so its four methods are fixed up front.
+
+Each interface also has a language-neutral spec in `spi/*.yaml`, because MATLAB and
+C# cannot read a `typing.Protocol`. `tests/test_spi_spec.py` fails if the YAML and
+the Protocol disagree on a method name, a parameter name, or optionality.
+
+All protocols are `runtime_checkable` (member presence) **and** checked by mypy
+(signature agreement). Note that protocol attributes are invariant: a context
+implementation must annotate `config` as `Mapping[str, Any]`, not `dict`.
 
 Each interface also has a language-neutral document under `spi/` (validated by
 `schemas/spi.schema.json`) stating the method surface, parameter names and
@@ -187,7 +201,8 @@ mrex_contracts/
 │   └── IKinematicModel.yaml
 ├── src/mrex_contracts/
 │   ├── frames.py                            # Pose6D / ToolState / ManipulatorState / TrajectoryPoint
-│   ├── spi.py                               # IManipulatorDriver / IEndEffectorDriver / IKinematicModel
+│   ├── spi.py                               # IPlugin / KernelContext / driver SPIs
+│   ├── health.py                            # HealthState / HealthStatus
 │   └── paths.py                             # MREX_CONTRACTS_DIR dual-track asset lookup
 ├── matlab/+mrex/+contracts/                 # struct mapping + pack/unpack per frame
 ├── examples/
@@ -201,6 +216,9 @@ mrex_contracts/
 │   ├── test_spi_spec.py                     # spi/*.yaml ↔ Python Protocol binding
 │   ├── test_package.py                      # version / export / MATLAB-mirror checks
 │   ├── test_matlab_parity.py                # runs the MATLAB suite when installed
+│   ├── test_health.py                       # HealthStatus semantics
+│   ├── test_typing.py                       # runs mypy over the dummy implementations
+│   ├── typing_dummies.py                    # typed IPlugin/driver implementations
 │   ├── test_paths.py                        # dual-track asset resolution
 │   ├── test_distribution.py                 # wheel/sdist completeness + isolated import
 │   └── fixtures/*.golden.{hex,json}         # bytes pinned across Python and MATLAB
@@ -228,6 +246,7 @@ isolation. Documents may be JSON or YAML; schemas validate the parsed object.
 ```bash
 uv sync --all-extras
 uv run pytest            # includes the MATLAB parity test when MATLAB is installed
+uv run mypy              # static check of the contracts and dummy implementations
 ```
 
 The MATLAB suite can also be run alone:

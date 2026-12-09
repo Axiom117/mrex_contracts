@@ -4,17 +4,21 @@ Callers program against these protocols only - never against a concrete driver -
 so real hardware, a headless MATLAB solver and an offline mock are
 interchangeable (6.2 §2.3).
 
-``IPlugin`` is deliberately absent from this first batch: it is the kernel's own
-lifecycle handle and lands together with the L1 lifecycle state machine, so that
-``initialize``/``start``/``stop``/``health_check`` match what the kernel actually
-calls.
+``IPlugin`` and ``KernelContext`` are the lifecycle pair. Only the members the
+spec fixes are declared here: the L2 service handles (blackboard, event bus,
+artifact store) become ``KernelContext`` members once T-C1..C3 define them, which
+is an additive MINOR change because the kernel is the sole implementer and plugins
+are only consumers. ``IPlugin`` itself is the opposite case - every plugin
+implements it - so its four methods are fixed now and must not grow casually.
 """
 
 from __future__ import annotations
 
-from typing import Any, Protocol, runtime_checkable
+from pathlib import Path
+from typing import Any, Mapping, Protocol, runtime_checkable
 
 from .frames import ManipulatorState, Pose6D, ToolState, TrajectoryPoint
+from .health import HealthStatus
 
 
 @runtime_checkable
@@ -87,3 +91,48 @@ class IKinematicModel(Protocol):
 
     def compute_jacobian(self, joint_positions: list[float]) -> list[list[float]]:
         """Jacobian at the given configuration."""
+
+
+@runtime_checkable
+class KernelContext(Protocol):
+    """What the kernel hands a plugin at ``initialize`` time.
+
+    Deliberately narrow. The three L2 handles are absent until their services
+    exist; adding them later is a MINOR contract change because only the kernel
+    implements this protocol.
+    """
+
+    plugin_id: str
+    """Stable id from the plugin's manifest, for logs and run snapshots."""
+
+    config: Mapping[str, Any]
+    """Plugin-scoped configuration, already validated against its config schema."""
+
+    contracts_dir: Path
+    """Absolute path to the L0 contract root (same value as ``MREX_CONTRACTS_DIR``)."""
+
+
+@runtime_checkable
+class IPlugin(Protocol):
+    """Lifecycle every plugin implements, whatever its runtime.
+
+    The kernel drives it ``initialize`` -> ``start`` -> ``stop``; ``stop`` must be
+    idempotent and must release every handle (sockets, serial ports, subprocesses)
+    so a plugin can be reloaded in place.
+    """
+
+    def initialize(self, context: KernelContext) -> None:
+        """Inject configuration and handles, pre-check resources.
+
+        Must not start threads or child processes; that is ``start``'s job, so a
+        plugin can be resolved without being activated.
+        """
+
+    def start(self) -> None:
+        """Activate: open links, spawn workers, begin streaming."""
+
+    def stop(self) -> None:
+        """Release everything. Safe to call twice, in any state."""
+
+    def health_check(self) -> HealthStatus:
+        """Current liveness plus the most recent error code."""
