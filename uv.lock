@@ -282,15 +282,21 @@ dev = [
     { name = "pytest" },
     { name = "pyyaml" },
 ]
+validate = [
+    { name = "jsonschema" },
+    { name = "pyyaml" },
+]
 
 [package.metadata]
 requires-dist = [
     { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4.21" },
+    { name = "jsonschema", marker = "extra == 'validate'", specifier = ">=4.21" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0" },
+    { name = "pyyaml", marker = "extra == 'validate'", specifier = ">=6.0" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["validate", "dev"]
 
 [[package]]
 name = "mypy"

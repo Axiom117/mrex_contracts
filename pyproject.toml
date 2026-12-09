@@ -15,6 +15,12 @@ dynamic = ["version"]
 dependencies = []
 
 [project.optional-dependencies]
+# Optional so the core stays importable with nothing installed (L0 rule).
+# Needed only by callers of validate_manifest().
+validate = [
+    "jsonschema>=4.21",
+    "PyYAML>=6.0",
+]
 dev = [
     "pytest>=8.0",
     "jsonschema>=4.21",

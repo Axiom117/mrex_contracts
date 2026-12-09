@@ -11,7 +11,7 @@ can `from mrex_contracts import ...` instead of hardcoding `../../contracts`.
 
 | Contract | Kind | Boundary | File |
 | --- | --- | --- | --- |
-| `PluginManifest` | JSON Schema | plugin ↔ L1 microkernel | `schemas/manifest.schema.json` |
+| `PluginManifest` | JSON Schema + validator | plugin ↔ L1 microkernel | `schemas/manifest.schema.json`, `src/mrex_contracts/manifest.py` |
 | `Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint` | 64-byte binary frames | real-time data plane (blackboard, ZMQ, HAL) | `src/mrex_contracts/frames.py` + `matlab/+mrex/+contracts/` |
 | `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` | SPI (behaviour) | callers ↔ any driver / solver | `spi/*.yaml` + `src/mrex_contracts/spi.py` |
 
@@ -78,10 +78,39 @@ The whole layer has one global version in `VERSION` (semver); it is the base for
 is blocked, and `PATCH` is transparent. Pipeline documents — when they return — carry their own
 `meta.schema_version` instead.
 
+### Validating
+
+```python
+from mrex_contracts import ManifestError, validate_manifest
+
+try:
+    manifest = validate_manifest(Path("adapters/microsupport_controller/manifest.yaml"))
+except ManifestError as exc:
+    for problem in exc.problems:          # every problem, not just the first
+        print(problem.kind, problem.location, problem.message)
+        # schema  provides[0].priority  '0 is less than the minimum of 1'
+```
+
+`validate_manifest()` accepts a parsed mapping, YAML/JSON text, or a `Path` (a `str` is always
+content, never a filename) and returns the document as a dict so a loader can use the result
+directly. Each `ManifestProblem` carries `location` (`provides[0].priority`, `<root>`),
+`message`, and `kind` (`schema` / `semantic` / `parse`).
+
+Validation needs `jsonschema` and `PyYAML`, declared as the optional **`validate`** extra so the
+core stays importable with nothing installed. Without it the call raises
+`ManifestValidatorUnavailable` telling you which extra to install, rather than a bare
+`ModuleNotFoundError`.
+
+```bash
+uv sync --extra validate        # or: uv pip install 'mrex-contracts[validate]'
+```
+
 ### Scope
 
 The schema pins structure and closed sets only. SemVer arbitration, DAG cycle detection and
-priority arbitration are L1 kernel behaviour and stay out of this contract.
+priority arbitration need the whole plugin set, so they belong to the L1 kernel (T-B1/T-B3).
+The validator adds only what one document can settle on its own: a plugin may not `requires`
+itself.
 
 ## Real-time frames
 
@@ -203,6 +232,7 @@ mrex_contracts/
 │   ├── frames.py                            # Pose6D / ToolState / ManipulatorState / TrajectoryPoint
 │   ├── spi.py                               # IPlugin / KernelContext / driver SPIs
 │   ├── health.py                            # HealthState / HealthStatus
+│   ├── manifest.py                          # validate_manifest() over the manifest schema
 │   └── paths.py                             # MREX_CONTRACTS_DIR dual-track asset lookup
 ├── matlab/+mrex/+contracts/                 # struct mapping + pack/unpack per frame
 ├── examples/
@@ -217,6 +247,7 @@ mrex_contracts/
 │   ├── test_package.py                      # version / export / MATLAB-mirror checks
 │   ├── test_matlab_parity.py                # runs the MATLAB suite when installed
 │   ├── test_health.py                       # HealthStatus semantics
+│   ├── test_validate_manifest.py            # validator: accepts, rejects, located errors
 │   ├── test_typing.py                       # runs mypy over the dummy implementations
 │   ├── typing_dummies.py                    # typed IPlugin/driver implementations
 │   ├── test_paths.py                        # dual-track asset resolution
@@ -231,7 +262,7 @@ isolation. Documents may be JSON or YAML; schemas validate the parsed object.
 
 ## Status
 
-- `PluginManifest` v0.1.0 — draft.
+- `PluginManifest` v0.1.0 — draft; schema **and** `validate_manifest()` with structured errors.
 - Binary frames (`Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint`) — implemented in
   Python and MATLAB, byte-pinned by shared golden fixtures.
 - SPI protocols — `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` implemented in

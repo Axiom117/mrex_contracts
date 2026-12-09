@@ -29,6 +29,14 @@ from .frames import (
     TrajectoryPoint,
 )
 from .health import HealthState, HealthStatus
+from .manifest import (
+    ManifestError,
+    ManifestProblem,
+    ManifestValidatorUnavailable,
+    is_valid_manifest,
+    schema_path,
+    validate_manifest,
+)
 from .paths import ContractAssetsNotFound, asset, contracts_dir, try_contracts_dir
 from .spi import IEndEffectorDriver, IKinematicModel, IManipulatorDriver, IPlugin, KernelContext
 
@@ -46,6 +54,12 @@ __all__ = [
     "TrajectoryPoint",
     "HealthState",
     "HealthStatus",
+    "ManifestError",
+    "ManifestProblem",
+    "ManifestValidatorUnavailable",
+    "is_valid_manifest",
+    "schema_path",
+    "validate_manifest",
     "IEndEffectorDriver",
     "IKinematicModel",
     "IManipulatorDriver",
