@@ -13,7 +13,7 @@ can `from mrex_contracts import ...` instead of hardcoding `../../contracts`.
 | --- | --- | --- | --- |
 | `PluginManifest` | JSON Schema | plugin ↔ L1 microkernel | `schemas/manifest.schema.json` |
 | `Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint` | 64-byte binary frames | real-time data plane (blackboard, ZMQ, HAL) | `src/mrex_contracts/frames.py` + `matlab/+mrex/+contracts/` |
-| `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` | SPI (behaviour) | callers ↔ any driver / solver | `src/mrex_contracts/spi.py` |
+| `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` | SPI (behaviour) | callers ↔ any driver / solver | `spi/*.yaml` + `src/mrex_contracts/spi.py` |
 
 Text contracts for the design domain (`AssemblySpec`, `EvalReport`) are not defined yet; they arrive
 with the synthesis-side rebuild. `IPlugin` lands with the L1 lifecycle state machine, so its hooks
@@ -126,6 +126,12 @@ headless MATLAB solver and an offline mock are interchangeable:
 They are `runtime_checkable`, so the kernel can reject an incomplete plugin before
 calling into it.
 
+Each interface also has a language-neutral document under `spi/` (validated by
+`schemas/spi.schema.json`) stating the method surface, parameter names and
+optionality. That is what a MATLAB or C# implementer reads — not the Python code.
+`tests/test_spi_spec.py` binds the two so they cannot drift: rename a parameter on
+one side and the suite fails.
+
 ## MATLAB SDK
 
 ```matlab
@@ -141,7 +147,12 @@ s = pose.toStruct();                          % plain struct for legacy code
 mrex_contracts/
 ├── VERSION                                  # global L0 version (SemVer)
 ├── schemas/
-│   └── manifest.schema.json                 # plugin ↔ L1 microkernel
+│   ├── manifest.schema.json                 # plugin ↔ L1 microkernel
+│   └── spi.schema.json                      # shape of the spi/ documents
+├── spi/
+│   ├── IManipulatorDriver.yaml              # language-neutral method surface
+│   ├── IEndEffectorDriver.yaml
+│   └── IKinematicModel.yaml
 ├── src/mrex_contracts/
 │   ├── frames.py                            # Pose6D / ToolState / ManipulatorState / TrajectoryPoint
 │   └── spi.py                               # IManipulatorDriver / IEndEffectorDriver / IKinematicModel
@@ -154,6 +165,7 @@ mrex_contracts/
 │   ├── test_manifest_schema.py              # manifest shape + invariants
 │   ├── test_frames.py                       # 64-B layouts, offsets, golden bytes
 │   ├── test_spi.py                          # structural conformance
+│   ├── test_spi_spec.py                     # spi/*.yaml ↔ Python Protocol binding
 │   ├── test_package.py                      # version / export / MATLAB-mirror checks
 │   ├── test_matlab_parity.py                # runs the MATLAB suite when installed
 │   └── fixtures/*.golden.{hex,json}         # bytes pinned across Python and MATLAB
@@ -168,7 +180,8 @@ isolation. Documents may be JSON or YAML; schemas validate the parsed object.
 - `PluginManifest` v0.1.0 — draft.
 - Binary frames (`Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint`) — implemented in
   Python and MATLAB, byte-pinned by shared golden fixtures.
-- SPI protocols — `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` implemented;
+- SPI protocols — `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` implemented in
+  both the language-neutral `spi/*.yaml` specs and Python protocols, bound by tests;
   `IPlugin` deferred to the kernel lifecycle work.
 - Python (pydantic) bindings planned for the text contracts; the JSON Schemas stay authoritative.
 

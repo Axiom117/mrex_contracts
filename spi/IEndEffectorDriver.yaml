@@ -1,0 +1,30 @@
+# Language-neutral SPI spec (6.2 §2.3).
+interface: IEndEffectorDriver
+version: 0.1.0
+summary: >-
+  Discrete-state end effector: magnetic lock, pneumatic clamp, micro-injection
+  pump. Trajectory streaming does not belong here.
+implemented_by:
+  - FieldVariationSerialDriver
+notes: >-
+  the driver owns the hardware mapping ("lock" -> 0 deg, "release" -> 180 deg)
+  so no device-specific number may leak upward. Unknown mode strings must return
+  False rather than throw.
+methods:
+  - name: set_mode
+    summary: Perform a named action.
+    params:
+      - name: mode
+        type: str
+      - name: params
+        type: "dict[str, Any] | none"
+        optional: true
+        default: null
+        summary: Action-specific arguments.
+    returns: bool
+  - name: get_status
+    summary: 'Current state, e.g. {"locked": true, "settled": true}.'
+    returns: "dict[str, Any]"
+  - name: reset
+    summary: Return to the safe default state.
+    returns: none
