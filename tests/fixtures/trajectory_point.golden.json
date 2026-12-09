@@ -1,0 +1,14 @@
+{
+  "point_id": 9001,
+  "mode": 1,
+  "override_flag": true,
+  "feedforward_dt_ms": 5.0,
+  "target_values": [
+    100.0,
+    -20.5,
+    3.0,
+    0.0,
+    0.0,
+    1.5707964
+  ]
+}

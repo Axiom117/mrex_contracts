@@ -9,12 +9,15 @@ can `from mrex_contracts import ...` instead of hardcoding `../../contracts`.
 
 ## Contracts
 
-| Contract | Boundary | File |
-| --- | --- | --- |
-| `PluginManifest` | plugin ↔ L1 microkernel | `schemas/manifest.schema.json` (v0.1.0) |
+| Contract | Kind | Boundary | File |
+| --- | --- | --- | --- |
+| `PluginManifest` | JSON Schema | plugin ↔ L1 microkernel | `schemas/manifest.schema.json` |
+| `Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint` | 64-byte binary frames | real-time data plane (blackboard, ZMQ, HAL) | `src/mrex_contracts/frames.py` + `matlab/+mrex/+contracts/` |
+| `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` | SPI (behaviour) | callers ↔ any driver / solver | `src/mrex_contracts/spi.py` |
 
-Pipeline DTOs (`Pose6D`, `TrajectoryPoint`, `AssemblySpec`, `EvalReport`, …) are not defined yet;
-they arrive with the microkernel rebuild.
+Text contracts for the design domain (`AssemblySpec`, `EvalReport`) are not defined yet; they arrive
+with the synthesis-side rebuild. `IPlugin` lands with the L1 lifecycle state machine, so its hooks
+match what the kernel actually calls.
 
 ## Plugin manifest
 
@@ -80,6 +83,58 @@ is blocked, and `PATCH` is transparent. Pipeline documents — when they return 
 The schema pins structure and closed sets only. SemVer arbitration, DAG cycle detection and
 priority arbitration are L1 kernel behaviour and stay out of this contract.
 
+## Real-time frames
+
+Four fixed 64-byte frames replace text serialization on the data plane: a producer
+writes ``to_bytes()`` into a shared-memory slot and any consumer — Python, MATLAB,
+C# — reads the same bytes at the same offsets. Little-endian throughout, no implicit
+padding, so ``struct.unpack_from`` and MATLAB's ``typecast`` see identical fields.
+
+| Frame | Offsets (bytes) |
+| --- | --- |
+| `Pose6D` | 0 `timestamp_ns` u64 · 8 `xyz` f64[3] · 32 `quat_xyzw` f32[4] · 48 `seq` u32 · 52 `reproj_error_px` f32 · 56 `body_id` u16 · 58 `flags` u16 · 60 `reserved` u8[4] |
+| `ToolState` | 0 `timestamp_ns` u64 · 8 `tip_xyz` f64[3] · 32 `axis_vec` f64[3] · 56 `seq` u32 · 60 `tool_id` u8 · 61 `flags` u8 · 62 `confidence_q16` u16 |
+| `ManipulatorState` | 0 `timestamp_ns` u64 · 8 `joint_positions` f64[6] · 56 `seq` u32 · 60 `device_id` u16 · 62 `state_flags` u16 |
+| `TrajectoryPoint` | 0 `point_id` u32 · 4 `mode` u8 · 5 `override_flag` u8 · 6 `reserved0` u16 · 8 `feedforward_dt_ms` f32 · 12 `reserved1` u32 · 16 `target_values` f64[6] |
+
+`TrajectoryPoint`'s reserved slots keep `target_values` on an 8-byte boundary, so the
+payload can be typecast directly into a `double` array instead of unpacked field by
+field.
+
+```python
+from mrex_contracts import Pose6D
+
+pose = Pose6D(timestamp_ns=..., xyz=(x, y, z), quat_xyzw=(qx, qy, qz, qw))
+slot[:] = pose.to_bytes()          # write
+latest = Pose6D.from_bytes(slot)   # read
+```
+
+Integers are range-checked by ``struct``; a quaternion's norm and a pose's
+reachability are domain questions and stay out of the wire format.
+
+## SPI
+
+Callers program against protocols, never concrete classes, so a real driver, a
+headless MATLAB solver and an offline mock are interchangeable:
+
+- `IManipulatorDriver` — `connect` / `disconnect` / `set_servo_enabled` /
+  `stream_trajectory_point` / `get_state` / `emergency_stop`
+- `IEndEffectorDriver` — `set_mode` / `get_status` / `reset`
+- `IKinematicModel` — `get_model_info` / `forward_kinematics` / `inverse_kinematics` /
+  `compute_jacobian`
+
+They are `runtime_checkable`, so the kernel can reject an incomplete plugin before
+calling into it.
+
+## MATLAB SDK
+
+```matlab
+addpath('matlab');
+pose = mrex.contracts.Pose6D.unpack(bytes);   % 64 uint8 -> object
+bytes = pose.pack();                          % object -> 64 uint8
+s = pose.toStruct();                          % plain struct for legacy code
+```
+
 ## Layout
 
 ```
@@ -87,12 +142,21 @@ mrex_contracts/
 ├── VERSION                                  # global L0 version (SemVer)
 ├── schemas/
 │   └── manifest.schema.json                 # plugin ↔ L1 microkernel
+├── src/mrex_contracts/
+│   ├── frames.py                            # Pose6D / ToolState / ManipulatorState / TrajectoryPoint
+│   └── spi.py                               # IManipulatorDriver / IEndEffectorDriver / IKinematicModel
+├── matlab/+mrex/+contracts/                 # struct mapping + pack/unpack per frame
 ├── examples/
 │   ├── manifest.hal_microsupport.example.yaml           # python_adapter, priority 100
 │   ├── manifest.hal_mock_simulator.example.yaml         # python_inproc, priority 10
 │   └── manifest.synthesis_kinematic_engine.example.yaml # matlab_headless, synthesis
 ├── tests/
-│   └── test_manifest_schema.py
+│   ├── test_manifest_schema.py              # manifest shape + invariants
+│   ├── test_frames.py                       # 64-B layouts, offsets, golden bytes
+│   ├── test_spi.py                          # structural conformance
+│   ├── test_package.py                      # version / export / MATLAB-mirror checks
+│   ├── test_matlab_parity.py                # runs the MATLAB suite when installed
+│   └── fixtures/*.golden.{hex,json}         # bytes pinned across Python and MATLAB
 └── README.md
 ```
 
@@ -102,12 +166,23 @@ isolation. Documents may be JSON or YAML; schemas validate the parsed object.
 ## Status
 
 - `PluginManifest` v0.1.0 — draft.
-- Python (pydantic) model bindings planned; the JSON Schema is authoritative.
+- Binary frames (`Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint`) — implemented in
+  Python and MATLAB, byte-pinned by shared golden fixtures.
+- SPI protocols — `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` implemented;
+  `IPlugin` deferred to the kernel lifecycle work.
+- Python (pydantic) bindings planned for the text contracts; the JSON Schemas stay authoritative.
 
 ## Tests
 
 ```bash
-uv run --no-project --with pytest --with jsonschema --with pyyaml pytest -q
+uv sync --all-extras
+uv run pytest            # includes the MATLAB parity test when MATLAB is installed
+```
+
+The MATLAB suite can also be run alone:
+
+```bash
+matlab -batch "addpath('matlab'); addpath('matlab/tests'); run_frame_tests(pwd)"
 ```
 
 ## Related repos

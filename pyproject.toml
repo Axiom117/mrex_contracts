@@ -1,0 +1,35 @@
+# mrex-contracts - L0 contract layer for the M-REx microkernel.
+# Zero runtime dependencies: L0 must stay importable by every module, in every
+# interpreter, with nothing installed (6.1 §2.1).
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mrex-contracts"
+description = "L0 contracts for M-REx: fixed-size binary frames and SPI definitions"
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "jsonschema>=4.21",
+    "PyYAML>=6.0",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "mrex_contracts.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mrex_contracts = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
