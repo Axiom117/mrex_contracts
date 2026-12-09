@@ -1,0 +1,16 @@
+# Real-hardware HAL driver adapter (6.1 §4.6.3 example, completed per 6.2 §3.1).
+# Highest priority in the IManipulatorDriver slot; when the Windows execution
+# station is unreachable the kernel faults this plugin and falls back to
+# hal.mock_simulator (priority 10).
+plugin_id: "hal.microsupport"
+description: "Microsupport multi-axis micromanipulator over TCP."
+domain: "execution"
+runtime: "python_adapter"
+contract_version: "0.1.0"
+entry: "adapters.microsupport_controller.driver:MicrosupportTcpDriver"
+provides:
+  - interface: "IManipulatorDriver"
+    capability: "micro_positioning_6dof"
+    priority: 100
+python_venv: "modules/microsupport_controller/.venv/bin/python"
+config_schema: "configs/schemas/microsupport.schema.json"

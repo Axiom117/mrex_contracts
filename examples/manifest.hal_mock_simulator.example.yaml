@@ -1,0 +1,13 @@
+# Offline simulator stand-in (6.0 T-D2). Same SPI as the real driver, so path_planner runs
+# with no hardware attached; low priority makes it the automatic fallback.
+plugin_id: "hal.mock_simulator"
+description: "In-memory IManipulatorDriver stand-in for offline rehearsal."
+domain: "execution"
+runtime: "python_inproc"
+contract_version: "0.1.0"
+entry: "adapters.mock_simulator.driver:MockManipulatorDriver"
+provides:
+  - interface: "IManipulatorDriver"
+    capability: "micro_positioning_6dof"
+    priority: 10
+requires: []

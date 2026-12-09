@@ -1,0 +1,12 @@
+# MATLAB headless solver (6.1 §2.3 item 2). No `python_venv`; the L3 MATLAB
+# bridge injects MREX_CONTRACTS_DIR and addpath() instead.
+plugin_id: "synthesis.kinematic_engine"
+description: "Symbolic closed-loop FK/IK derivation and model packaging."
+domain: "synthesis"
+runtime: "matlab_headless"
+contract_version: "0.1.0"
+entry: "scripts/matlab/run_modularization_case.m"
+provides:
+  - interface: "IKinematicModel"
+    capability: "symbolic_fk_ik"
+    priority: 50

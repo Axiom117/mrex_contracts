@@ -28,19 +28,48 @@ Each stage is an independent module (separate repo). They communicate **only** t
 
 `MechanismDescription` **is** the symbolic-kinematics description document (YAML) that chapter IV consumes: C's output = IV's input, no transform. It is provisional until the IV-chapter DSL is formally specified.
 
+## Plugin manifest
+
+| Contract | Boundary | File |
+| --- | --- | --- |
+| `PluginManifest` | plugin ↔ L1 microkernel | `schemas/manifest.schema.json` (v0.1.0) |
+
+Every plugin (or its external adapter) carries a `manifest.yaml` that the microkernel scans from
+`adapters/*/manifest.yaml` and `modules/*/manifest.yaml`. It is the only thing read before a plugin
+is touched, so it fully declares:
+
+- `provides` — which **SPI** the plugin offers (`IManipulatorDriver` / `IEndEffectorDriver` /
+  `IKinematicModel`) plus a `priority`; several providers of one interface are resolved by
+  priority, and a failing high-priority driver falls back to the next one (real hardware 100 →
+  mock 10).
+- `requires` — the dependency DAG. `I<Name>` means "any provider of this capability"; a dotted id
+  means "this specific plugin". The set must be acyclic.
+- `runtime` — `python_inproc` | `python_adapter` (isolated, needs `python_venv`) |
+  `matlab_headless`.
+- `contract_version` — the L0 version the plugin was built against, arbitrated against `VERSION`
+  (MAJOR mismatch fails fast; plugin MINOR newer than base is blocked; PATCH is transparent).
+
+Semantic checks (SemVer arbitration, cycle detection, priority arbitration) belong to the L1
+kernel, not to this schema; the schema only pins structure and closed sets.
+
 ## Layout
 
 ```
 mrex_contracts/
+├── VERSION                                   # global L0 contract version (SemVer)
 ├── schemas/                                  # JSON Schema documents (source of truth)
 │   ├── task_descriptor.schema.json           # data source → A+B
 │   ├── task_requirement.schema.json          # {S}/{W} + metrics
 │   ├── topology.schema.json                  # B → C
 │   ├── mechanism_description.schema.json     # C → D / IV (symbolic kinematics YAML)
-│   └── evaluation.schema.json                # Φ result
+│   ├── evaluation.schema.json                # Φ result
+│   └── manifest.schema.json                  # plugin ↔ L1 microkernel
 ├── examples/
 │   ├── topology.example.yaml
-│   └── mechanism_description.example.yaml
+│   ├── mechanism_description.example.yaml
+│   └── manifest.*.example.yaml               # one per runtime / priority tier
+├── tests/
+│   └── test_manifest_schema.py               # schema shape + invariants
 ├── docs/
 │   └── conventions.md                        # units / frames / screw ordering / versioning
 └── README.md
@@ -54,8 +83,15 @@ Conventions (units, pose, screw ordering, ids, versioning) are authoritative in 
 
 - `TaskDescriptor` v0.2.0 — stable draft.
 - `Topology` v0.2.0 — draft; extended to accept the concrete `mrex_type_synthesis` emitter (see below).
+- `PluginManifest` v0.1.0 — draft; `VERSION` introduced at `0.1.0` as the base for `contract_version` arbitration.
 - Other contracts v0.1.0 — **drafts**; `MechanismDescription` pending IV-chapter ratification.
 - Python (pydantic) model bindings planned; the JSON Schemas are authoritative.
+
+## Tests
+
+```bash
+uv run --no-project --with pytest --with jsonschema --with pyyaml pytest -q
+```
 
 ## Topology shape (v0.2.0)
 
@@ -102,4 +138,4 @@ Recorded here because consumers already code against the drafts.
 - Data source: `M-REx_Perception`
 - C: `mrex_modularization` — topology → module assembly → `MechanismDescription` (exists since 2026-10-10)
 - D / orchestrator: `mrex_generative` (planned; the Φ score currently lives in `mrex_modularization`)
-- IV: `symbolic-modular-kinematics`
+- IV: `mrex_symbolic_kinematics`

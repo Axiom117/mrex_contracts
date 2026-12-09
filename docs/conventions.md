@@ -72,6 +72,9 @@ in addition to the 6-vector unit screw. Consumers that need a screw expand the 3
 - `meta.schema_version` is semver (e.g. `0.1.0`). Additive optional fields bump minor; breaking changes bump major.
 - Each schema's `$id` is `urn:mrex:contracts:<name>:<version>`.
 - Schemas are **self-contained** (shared primitives are inlined in `$defs`) so any single contract can be validated in isolation.
+- The whole L0 layer has one global version in `VERSION` (semver). Pipeline documents record their
+  own `meta.schema_version`; a plugin manifest records `contract_version` instead — the L0 version
+  the plugin was built and tested against — and that value is arbitrated against `VERSION` on load.
 
 ## 7. Status
 
@@ -95,3 +98,31 @@ specified.
 
 When both forms can express the same thing, prefer the contract form; the emitter form is accepted
 for drop-in compatibility and is expected to converge as producers mature (see README open items).
+
+## 9. Plugin manifest
+
+`manifest.schema.json` is the descriptor the L1 microkernel reads from `adapters/*/manifest.yaml`
+and `modules/*/manifest.yaml`. It is the one contract that is *not* a pipeline document: it carries
+no `meta.schema_version` (its versioning axis is `contract_version`, see §6).
+
+- **`plugin_id`** is dotted lowercase (`hal.microsupport`), at least two segments, globally unique.
+  It is the target of instance-level `requires` entries and the key in logs and run snapshots.
+- **`provides[].interface`** is a **closed set** mirroring `contracts/spi/`. Adding an SPI is a
+  MINOR bump; removing or renaming one is MAJOR. `IPlugin` is implemented by every plugin and is
+  never *provided*, so it is not in the set.
+- **`provides[].priority`** ranks providers of the same interface: higher wins, default `50`,
+  range `1..1000`. Real hardware sits above its simulator (e.g. `100` vs `10`) so that a failed
+  handshake degrades by faulting the primary and activating the next provider.
+- **`requires`** mixes two forms, told apart by the `I`-prefix convention (`I*` names an abstract
+  interface, everything else is a concrete entity):
+  `I<Name>` = "any provider of this capability" (satisfied by arbitration),
+  `<dotted.id>` = "this specific plugin". The union of these edges must be acyclic.
+- **`runtime`** ∈ `python_inproc` | `python_adapter` | `matlab_headless`.
+  Python runtimes must use a `module.path:Symbol` `entry`; `python_adapter` must additionally
+  declare `python_venv` (the kernel launches it in that interpreter). `matlab_headless` takes an
+  `.m` entry and gets `MREX_CONTRACTS_DIR` injected instead.
+- **`config_schema`** is a plugin-relative JSON Schema path, kept separate so plugin configuration
+  can evolve without touching this contract.
+
+Structural validation is all this schema does. SemVer arbitration, DAG cycle detection and priority
+arbitration are L1 kernel behaviour and are deliberately not encoded here.
