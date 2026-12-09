@@ -31,7 +31,7 @@
     },
     "runtime": {
       "type": "string",
-      "description": "How the kernel materialises the plugin. `python_inproc` loads in the kernel process via importlib; `python_adapter` launches an isolated Python process (requires `python_venv`); `matlab_headless` drives a headless MATLAB worker.",
+      "description": "How the kernel materialises the plugin. `python_inproc` loads in the kernel process via importlib; `python_adapter` runs as a Python process, sharing the kernel interpreter unless `python_venv` names another one; `matlab_headless` drives a headless MATLAB worker.",
       "enum": ["python_inproc", "matlab_headless", "python_adapter"]
     },
     "contract_version": {
@@ -86,7 +86,7 @@
     },
     "python_venv": {
       "type": "string",
-      "description": "Interpreter path for an isolated Python runtime, e.g. `modules/mrex_vision/.venv/bin/python`. Relative paths resolve against the superproject root. Required for `python_adapter`, ignored by the other runtimes.",
+      "description": "Optional interpreter override for Python runtimes. Present: the kernel launches the plugin in an isolated subprocess using exactly this interpreter (relative paths resolve against the superproject root). Absent: the kernel uses its own interpreter, loading the plugin in-process via importlib or in a same-environment subprocess. Ignored by `matlab_headless`.",
       "minLength": 1
     },
     "config_schema": {
@@ -111,16 +111,6 @@
           }
         }
       }
-    },
-    {
-      "description": "An isolated Python adapter must say which interpreter to launch.",
-      "if": {
-        "required": ["runtime"],
-        "properties": {
-          "runtime": { "const": "python_adapter" }
-        }
-      },
-      "then": { "required": ["python_venv"] }
     }
   ],
   "$defs": {

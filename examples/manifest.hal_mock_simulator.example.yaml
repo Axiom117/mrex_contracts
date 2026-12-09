@@ -1,5 +1,7 @@
 # Offline simulator stand-in (6.0 T-D2). Same SPI as the real driver, so path_planner runs
 # with no hardware attached; low priority makes it the automatic fallback.
+# `python_venv` omitted -> the kernel uses its own interpreter and loads this
+# plugin in-process (importlib), which is what a dependency-free mock wants.
 plugin_id: "hal.mock_simulator"
 description: "In-memory IManipulatorDriver stand-in for offline rehearsal."
 domain: "execution"

@@ -2,6 +2,8 @@
 # Highest priority in the IManipulatorDriver slot; when the Windows execution
 # station is unreachable the kernel faults this plugin and falls back to
 # hal.mock_simulator (priority 10).
+# `python_venv` present -> the kernel launches this adapter in an isolated
+# subprocess with that interpreter (vendor SDKs live there).
 plugin_id: "hal.microsupport"
 description: "Microsupport multi-axis micromanipulator over TCP."
 domain: "execution"

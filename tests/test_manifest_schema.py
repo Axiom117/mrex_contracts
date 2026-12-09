@@ -178,12 +178,37 @@ def test_python_runtime_requires_module_symbol_entry(validator, entry):
     assert errors(validator, doc)
 
 
-def test_python_adapter_requires_python_venv(validator):
+def test_python_adapter_without_python_venv_uses_kernel_interpreter(validator):
+    """Omitting python_venv is a documented convention, not an error."""
     doc = base_manifest()
     doc["runtime"] = "python_adapter"
-    assert errors(validator, doc)
+    assert not errors(validator, doc)
 
+
+def test_python_adapter_with_python_venv_is_isolated(validator):
+    doc = base_manifest()
+    doc["runtime"] = "python_adapter"
     doc["python_venv"] = "modules/mock_simulator/.venv/bin/python"
+    assert not errors(validator, doc)
+
+
+def test_architecture_doc_example_validates(validator):
+    """The typical manifest example from the architecture doc (6.1 §4.6.3)."""
+    doc = {
+        "plugin_id": "hal.microsupport",
+        "domain": "execution",
+        "runtime": "python_adapter",
+        "contract_version": "1.2.0",
+        "entry": "adapters.microsupport_controller.driver:MicrosupportTcpDriver",
+        "provides": [
+            {
+                "interface": "IManipulatorDriver",
+                "capability": "micro_positioning_6dof",
+                "priority": 100,
+            }
+        ],
+        "config_schema": "configs/schemas/microsupport.schema.json",
+    }
     assert not errors(validator, doc)
 
 
