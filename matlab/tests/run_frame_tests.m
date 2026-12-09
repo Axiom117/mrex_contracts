@@ -22,6 +22,8 @@ roundtrip_trajectory_point();
 
 fprintf('== golden parity with Python ==\n');
 golden_pose6d(fixtures);
+golden_tool_state(fixtures);
+golden_manipulator_state(fixtures);
 golden_trajectory_point(fixtures);
 
 fprintf('ALL MATLAB FRAME TESTS PASSED\n');
@@ -104,6 +106,36 @@ assert(abs(double(p.reproj_error_px) - e.reproj_error_px) <= tol, 'Pose6D reproj
 assert(double(p.body_id) == e.body_id, 'Pose6D body_id mismatch');
 assert(double(p.flags) == e.flags, 'Pose6D flags mismatch');
 assert(isequal(p.pack(), raw), 'Pose6D must re-pack to the exact Python bytes');
+end
+
+function golden_tool_state(fixtures)
+raw = read_hex(fullfile(fixtures, 'tool_state.golden.hex'));
+e = jsondecode(fileread(fullfile(fixtures, 'tool_state.golden.json')));
+
+t = mrex.contracts.ToolState.unpack(raw);
+tol = 1e-6;
+assert(double(t.timestamp_ns) == e.timestamp_ns, 'ToolState timestamp_ns mismatch');
+assert(max(abs(t.tip_xyz - e.tip_xyz(:).')) <= tol, 'ToolState tip_xyz mismatch');
+assert(max(abs(t.axis_vec - e.axis_vec(:).')) <= tol, 'ToolState axis_vec mismatch');
+assert(double(t.seq) == e.seq, 'ToolState seq mismatch');
+assert(double(t.tool_id) == e.tool_id, 'ToolState tool_id mismatch');
+assert(double(t.flags) == e.flags, 'ToolState flags mismatch');
+assert(double(t.confidence_q16) == e.confidence_q16, 'ToolState confidence mismatch');
+assert(isequal(t.pack(), raw), 'ToolState must re-pack to the exact Python bytes');
+end
+
+function golden_manipulator_state(fixtures)
+raw = read_hex(fullfile(fixtures, 'manipulator_state.golden.hex'));
+e = jsondecode(fileread(fullfile(fixtures, 'manipulator_state.golden.json')));
+
+m = mrex.contracts.ManipulatorState.unpack(raw);
+tol = 1e-6;
+assert(double(m.timestamp_ns) == e.timestamp_ns, 'ManipulatorState timestamp_ns mismatch');
+assert(max(abs(m.joint_positions - e.joint_positions(:).')) <= tol, 'ManipulatorState joints mismatch');
+assert(double(m.seq) == e.seq, 'ManipulatorState seq mismatch');
+assert(double(m.device_id) == e.device_id, 'ManipulatorState device_id mismatch');
+assert(double(m.state_flags) == e.state_flags, 'ManipulatorState state_flags mismatch');
+assert(isequal(m.pack(), raw), 'ManipulatorState must re-pack to the exact Python bytes');
 end
 
 function golden_trajectory_point(fixtures)

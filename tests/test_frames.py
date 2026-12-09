@@ -229,3 +229,57 @@ def test_override_flag_round_trips_as_bool():
     raw = TrajectoryPoint(override_flag=True).to_bytes()
     assert raw[5] == 1
     assert TrajectoryPoint.from_bytes(raw).override_flag is True
+
+
+def test_tool_state_golden_bytes():
+    raw, expected = _golden("tool_state")
+    tool = ToolState.from_bytes(raw)
+    assert tool.timestamp_ns == expected["timestamp_ns"]
+    assert list(tool.tip_xyz) == pytest.approx(expected["tip_xyz"])
+    assert list(tool.axis_vec) == pytest.approx(expected["axis_vec"])
+    assert tool.seq == expected["seq"]
+    assert tool.tool_id == expected["tool_id"]
+    assert tool.flags == expected["flags"]
+    assert tool.confidence_q16 == expected["confidence_q16"]
+    assert tool.to_bytes() == raw
+
+
+def test_manipulator_state_golden_bytes():
+    raw, expected = _golden("manipulator_state")
+    state = ManipulatorState.from_bytes(raw)
+    assert state.timestamp_ns == expected["timestamp_ns"]
+    assert list(state.joint_positions) == pytest.approx(expected["joint_positions"])
+    assert state.seq == expected["seq"]
+    assert state.device_id == expected["device_id"]
+    assert state.state_flags == expected["state_flags"]
+    assert state.to_bytes() == raw
+
+
+@pytest.mark.parametrize("cls", FRAMES)
+def test_every_frame_has_a_golden_fixture(cls):
+    """A frame without golden bytes has no cross-language pin."""
+    stem = {
+        Pose6D: "pose6d",
+        ToolState: "tool_state",
+        ManipulatorState: "manipulator_state",
+        TrajectoryPoint: "trajectory_point",
+    }[cls]
+    assert (FIXTURES / f"{stem}.golden.hex").is_file()
+    assert (FIXTURES / f"{stem}.golden.json").is_file()
+
+
+def test_tool_state_field_offsets():
+    """Pin the offsets against the spec, independent of the golden fixture."""
+    raw = ToolState(seq=0x22, tool_id=0x33, flags=0x44, confidence_q16=0x55).to_bytes()
+    assert struct.unpack_from("<I", raw, 56)[0] == 0x22
+    assert raw[60] == 0x33
+    assert raw[61] == 0x44
+    assert struct.unpack_from("<H", raw, 62)[0] == 0x55
+
+
+def test_manipulator_state_field_offsets():
+    raw = ManipulatorState(seq=0x22, device_id=0x33, state_flags=0x44).to_bytes()
+    assert struct.unpack_from("<d", raw, 8)[0] == 0.0  # joint_positions start
+    assert struct.unpack_from("<I", raw, 56)[0] == 0x22
+    assert struct.unpack_from("<H", raw, 60)[0] == 0x33
+    assert struct.unpack_from("<H", raw, 62)[0] == 0x44

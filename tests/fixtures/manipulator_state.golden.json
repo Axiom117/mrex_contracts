@@ -1,0 +1,14 @@
+{
+  "timestamp_ns": 1700000000123456,
+  "joint_positions": [
+    1.0,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.0
+  ],
+  "seq": 77,
+  "device_id": 1,
+  "state_flags": 3
+}
