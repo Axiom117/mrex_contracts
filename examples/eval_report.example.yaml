@@ -1,0 +1,20 @@
+# EvalReport example (contracts 6.2 §2.2). `metrics` is open by design so a new
+# metric never invalidates an otherwise usable report.
+assembly_id: "asm-3t2r-demo-0001"
+model_uri: "mrex://artifacts/synthesis/wf_s3/20261210_095512_8f3a/model_pkg"
+is_valid: true
+failure_reason: null
+
+metrics:
+  workspace_volume: 1234.5
+  dexterity_index: 0.42
+  error_sensitivity: 0.018
+  min_stiffness: 3.7
+
+phi_score: 0.813
+
+weights_snapshot:
+  workspace_volume: 0.35
+  dexterity_index: 0.30
+  error_sensitivity: 0.20
+  min_stiffness: 0.15

@@ -72,6 +72,22 @@ class DeviceId(IntEnum):
     MOCK_SIMULATOR = 3
 
 
+class TargetStateFlags(IntFlag):
+    """Bit meanings for :attr:`TargetState.flags` (spec bit0..bit2)."""
+
+    NONE = 0
+    VALID = 1 << 0
+    IN_FOCAL_PLANE = 1 << 1
+    SELECTED = 1 << 2
+
+
+class TargetClass(IntEnum):
+    """``TargetState.class_id``. Open by design: new classes add ids, and an
+    unknown id from a newer producer must still decode."""
+
+    DROSOPHILA_OOCYTE = 1
+
+
 class MotionMode(IntEnum):
     """``TrajectoryPoint.mode`` - how the executor must interpret ``target_values``."""
 
@@ -291,4 +307,122 @@ class TrajectoryPoint(_Frame):
         )
 
 
-FRAMES = (Pose6D, ToolState, ManipulatorState, TrajectoryPoint)
+@dataclass(frozen=True, slots=True)
+class TargetState(_Frame):
+    """One detected target: centroid, orientation, OBB size and tracking id.
+
+    ``quat_xyzw`` also encodes a 2D OBB's in-plane yaw without discontinuity, so
+    the same field serves a future 3D pose estimate.
+    """
+
+    SIZE: ClassVar[int] = 64
+    _STRUCT: ClassVar[struct.Struct] = struct.Struct("<Q3d4f3fHBB")
+
+    timestamp_ns: int = 0
+    xyz: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    quat_xyzw: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0)
+    length_mm: float = 0.0
+    width_mm: float = 0.0
+    confidence: float = 0.0
+    instance_id: int = 0
+    class_id: int = 0
+    flags: int = 0
+
+    def to_bytes(self) -> bytes:
+        return self._STRUCT.pack(
+            self.timestamp_ns,
+            *self.xyz,
+            *self.quat_xyzw,
+            self.length_mm,
+            self.width_mm,
+            self.confidence,
+            self.instance_id,
+            self.class_id,
+            self.flags,
+        )
+
+    @classmethod
+    def from_bytes(cls, data: bytes | bytearray | memoryview) -> "TargetState":
+        (ts, x, y, z, qx, qy, qz, qw, length, width, conf, inst, klass, flags) = cls._STRUCT.unpack(
+            cls._require_size(data)
+        )
+        return cls(
+            timestamp_ns=ts,
+            xyz=(x, y, z),
+            quat_xyzw=(qx, qy, qz, qw),
+            length_mm=length,
+            width_mm=width,
+            confidence=conf,
+            instance_id=inst,
+            class_id=klass,
+            flags=flags,
+        )
+
+    @property
+    def is_valid(self) -> bool:
+        return bool(self.flags & TargetStateFlags.VALID)
+
+
+@dataclass(frozen=True, slots=True)
+class TargetBatch(_Frame):
+    """One OS page (4096 B) of detected targets: 64-B header + 63 target slots.
+
+    ``valid_count`` is derived from ``items`` rather than stored separately, so the
+    header and the payload cannot disagree. Unused slots are zero-padded on pack;
+    readers must honour ``valid_count`` and never scan the full 63.
+    """
+
+    SIZE: ClassVar[int] = 4096
+    HEADER_SIZE: ClassVar[int] = 64
+    MAX_ITEMS: ClassVar[int] = 63
+    _HEADER: ClassVar[struct.Struct] = struct.Struct("<QQHH44s")
+
+    frame_seq: int = 0
+    timestamp_ns: int = 0
+    camera_id: int = 0
+    reserved: bytes = b"\x00" * 44
+    items: tuple[TargetState, ...] = ()
+
+    @property
+    def valid_count(self) -> int:
+        return len(self.items)
+
+    def to_bytes(self) -> bytes:
+        if len(self.items) > self.MAX_ITEMS:
+            raise ValueError(
+                f"TargetBatch holds at most {self.MAX_ITEMS} targets, got {len(self.items)}"
+            )
+        if len(self.reserved) != 44:
+            raise ValueError("TargetBatch.reserved must be exactly 44 bytes")
+        payload = b"".join(item.to_bytes() for item in self.items)
+        padding = self.SIZE - self.HEADER_SIZE - len(payload)
+        return (
+            self._HEADER.pack(
+                self.frame_seq, self.timestamp_ns, len(self.items), self.camera_id, self.reserved
+            )
+            + payload
+            + b"\x00" * padding
+        )
+
+    @classmethod
+    def from_bytes(cls, data: bytes | bytearray | memoryview) -> "TargetBatch":
+        raw = cls._require_size(data)
+        frame_seq, ts, count, camera, reserved = cls._HEADER.unpack_from(raw, 0)
+        if count > cls.MAX_ITEMS:
+            raise ValueError(
+                f"TargetBatch declares valid_count={count}, but the frame holds {cls.MAX_ITEMS}"
+            )
+        items = tuple(
+            TargetState.from_bytes(raw[cls.HEADER_SIZE + k * 64 : cls.HEADER_SIZE + (k + 1) * 64])
+            for k in range(count)
+        )
+        return cls(
+            frame_seq=frame_seq,
+            timestamp_ns=ts,
+            camera_id=camera,
+            reserved=reserved,
+            items=items,
+        )
+
+
+FRAMES = (Pose6D, ToolState, ManipulatorState, TrajectoryPoint, TargetState, TargetBatch)

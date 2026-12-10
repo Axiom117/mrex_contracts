@@ -1,0 +1,20 @@
+{
+  "timestamp_ns": 1700000000123456,
+  "xyz": [
+    1.25,
+    -2.5,
+    0.75
+  ],
+  "quat_xyzw": [
+    0.0,
+    0.0,
+    0.3826834,
+    0.9238795
+  ],
+  "length_mm": 0.85,
+  "width_mm": 0.55,
+  "confidence": 0.94,
+  "instance_id": 12,
+  "class_id": 1,
+  "flags": 3
+}

@@ -12,12 +12,15 @@ can `from mrex_contracts import ...` instead of hardcoding `../../contracts`.
 | Contract | Kind | Boundary | File |
 | --- | --- | --- | --- |
 | `PluginManifest` | JSON Schema + validator | plugin ↔ L1 microkernel | `schemas/manifest.schema.json`, `src/mrex_contracts/manifest.py` |
-| `Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint` | 64-byte binary frames | real-time data plane (blackboard, ZMQ, HAL) | `src/mrex_contracts/frames.py` + `matlab/+mrex/+contracts/` |
+| `Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint`, `TargetState` | 64-byte binary frames | real-time data plane (blackboard, ZMQ, HAL) | `src/mrex_contracts/frames.py` + `matlab/+mrex/+contracts/` |
+| `TargetBatch` | 4096-byte binary frame | vision → blackboard (one OS page) | same |
+| `AssemblySpec` | JSON Schema | design domain → kinematics engine | `schemas/assembly_spec.schema.json` |
+| `EvalReport` | JSON Schema | evaluation suite → DAG orchestrator | `schemas/eval_report.schema.json` |
 | `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` | SPI (behaviour) | callers ↔ any driver / solver | `spi/*.yaml` + `src/mrex_contracts/spi.py` |
 
-Text contracts for the design domain (`AssemblySpec`, `EvalReport`) are not defined yet; they arrive
-with the synthesis-side rebuild. `IPlugin` lands with the L1 lifecycle state machine, so its hooks
-match what the kernel actually calls.
+`AssemblySpec` and `EvalReport` pin only the fields the spec names. Their provisional parts are
+explicitly open: `AssemblySpec` module/port vocabulary belongs to the IV-chapter DSL, so those
+shapes accept extra fields and will be tightened (MINOR) once the DSL is ratified.
 
 ## Plugin manifest
 
@@ -105,6 +108,27 @@ core stays importable with nothing installed. Without it the call raises
 uv sync --extra validate        # or: uv pip install 'mrex-contracts[validate]'
 ```
 
+### Text contracts
+
+```python
+from mrex_contracts import validate_assembly_spec, validate_eval_report
+
+spec = validate_assembly_spec(Path("out/assembly_spec.yaml"))
+report = validate_eval_report(Path("out/eval_report.yaml"))
+```
+
+Both raise `DocumentError` (same shape as `ManifestError`: every problem, each with a `location`).
+
+Two cross-contract details are encoded deliberately:
+
+- `AssemblySpec.aruco_id` is bounded to `uint16` because the same value travels in
+  `Pose6D.body_id` at runtime — an out-of-range id would truncate silently at the vision boundary.
+- `EvalReport.metrics` is open (`additionalProperties: number`): the metric set grows with the
+  research, and an unknown metric must not invalidate an otherwise usable report.
+
+`is_valid: false` is a complete, schema-valid report — disqualification is a normal outcome.
+See `examples/eval_report.invalid.example.yaml`.
+
 ### Scope
 
 The schema pins structure and closed sets only. SemVer arbitration, DAG cycle detection and
@@ -125,6 +149,8 @@ padding, so ``struct.unpack_from`` and MATLAB's ``typecast`` see identical field
 | `ToolState` | 0 `timestamp_ns` u64 · 8 `tip_xyz` f64[3] · 32 `axis_vec` f64[3] · 56 `seq` u32 · 60 `tool_id` u8 · 61 `flags` u8 · 62 `confidence_q16` u16 |
 | `ManipulatorState` | 0 `timestamp_ns` u64 · 8 `joint_positions` f64[6] · 56 `seq` u32 · 60 `device_id` u16 · 62 `state_flags` u16 |
 | `TrajectoryPoint` | 0 `point_id` u32 · 4 `mode` u8 · 5 `override_flag` u8 · 6 `reserved0` u16 · 8 `feedforward_dt_ms` f32 · 12 `reserved1` u32 · 16 `target_values` f64[6] |
+| `TargetState` | 0 `timestamp_ns` u64 · 8 `xyz` f64[3] · 32 `quat_xyzw` f32[4] · 48 `length_mm` f32 · 52 `width_mm` f32 · 56 `confidence` f32 · 60 `instance_id` u16 · 62 `class_id` u8 · 63 `flags` u8 |
+| `TargetBatch` | 4096 B = 64 B header + 63 x 64 B slots. Header: 0 `frame_seq` u64 · 8 `timestamp_ns` u64 · 16 `valid_count` u16 · 18 `camera_id` u16 · 20 `reserved` u8[44] |
 
 `TrajectoryPoint`'s reserved slots keep `target_values` on an 8-byte boundary, so the
 payload can be typecast directly into a `double` array instead of unpacked field by
@@ -137,6 +163,10 @@ pose = Pose6D(timestamp_ns=..., xyz=(x, y, z), quat_xyzw=(qx, qy, qz, qw))
 slot[:] = pose.to_bytes()          # write
 latest = Pose6D.from_bytes(slot)   # read
 ```
+
+`TargetBatch.valid_count` is derived from `items`, never stored separately, so the header and the
+payload cannot disagree; unused slots are zero-padded and readers must honour `valid_count` instead
+of scanning all 63.
 
 Integers are range-checked by ``struct``; a quaternion's norm and a pose's
 reachability are domain questions and stay out of the wire format.
@@ -233,6 +263,7 @@ mrex_contracts/
 │   ├── spi.py                               # IPlugin / KernelContext / driver SPIs
 │   ├── health.py                            # HealthState / HealthStatus
 │   ├── manifest.py                          # validate_manifest() over the manifest schema
+│   ├── documents.py                         # validate_assembly_spec() / validate_eval_report()
 │   └── paths.py                             # MREX_CONTRACTS_DIR dual-track asset lookup
 ├── matlab/+mrex/+contracts/                 # struct mapping + pack/unpack per frame
 ├── examples/
@@ -248,6 +279,7 @@ mrex_contracts/
 │   ├── test_matlab_parity.py                # runs the MATLAB suite when installed
 │   ├── test_health.py                       # HealthStatus semantics
 │   ├── test_validate_manifest.py            # validator: accepts, rejects, located errors
+│   ├── test_documents.py                    # AssemblySpec / EvalReport contracts
 │   ├── test_typing.py                       # runs mypy over the dummy implementations
 │   ├── typing_dummies.py                    # typed IPlugin/driver implementations
 │   ├── test_paths.py                        # dual-track asset resolution
@@ -263,8 +295,10 @@ isolation. Documents may be JSON or YAML; schemas validate the parsed object.
 ## Status
 
 - `PluginManifest` v0.1.0 — draft; schema **and** `validate_manifest()` with structured errors.
-- Binary frames (`Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint`) — implemented in
-  Python and MATLAB, byte-pinned by shared golden fixtures.
+- Binary frames (`Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint`, `TargetState`,
+  `TargetBatch`) — implemented in Python and MATLAB, byte-pinned by shared golden fixtures.
+- Text contracts `AssemblySpec` / `EvalReport` — schema + validator; provisional sub-shapes documented
+  as open.
 - SPI protocols — `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` implemented in
   both the language-neutral `spi/*.yaml` specs and Python protocols, bound by tests;
   `IPlugin` deferred to the kernel lifecycle work.

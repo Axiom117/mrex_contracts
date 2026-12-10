@@ -31,5 +31,6 @@ def test_matlab_classes_declare_the_same_frame_size():
     matlab_dir = ROOT / "matlab" / "+mrex" / "+contracts"
     for cls in mrex_contracts.frames.FRAMES:
         source = (matlab_dir / f"{cls.__name__}.m").read_text(encoding="utf-8")
-        assert re.search(r"SIZE\s*=\s*64", source), f"{cls.__name__}.m SIZE must be 64"
-        assert str(cls.SIZE) == "64"
+        assert re.search(rf"SIZE\s*=\s*{cls.SIZE}\b", source), (
+            f"{cls.__name__}.m must declare SIZE = {cls.SIZE}"
+        )

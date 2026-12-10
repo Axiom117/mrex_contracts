@@ -1,0 +1,41 @@
+# AssemblySpec example (contracts 6.2 §2.2). Provisional shapes are marked:
+# module `type`/`params` and the port vocabulary are owned by the IV-chapter DSL
+# and will be tightened when that DSL is ratified.
+spec_version: "0.1.0"
+assembly_id: "asm-3t2r-demo-0001"
+topology_hash: "sha256:8f3a2b1c9d4e"
+
+# Bound to the ArUco marker on the built mechanism; null while still digital.
+# Bounded to uint16 because it travels in Pose6D.body_id at runtime.
+aruco_id: 17
+
+dof_type: "3T2R"
+
+modules:
+  - instance_id: "base"
+    model: "MREX-BASE-01"
+    type: "base"
+  - instance_id: "m1"
+    model: "MREX-JOINT-R-01"
+    type: "joint"
+    params: { length_mm: 42.0, stiffness: "variable" }
+  - instance_id: "m2"
+    model: "MREX-JOINT-R-01"
+    type: "joint"
+    params: { length_mm: 42.0, stiffness: "variable" }
+  - instance_id: "tool"
+    model: "MREX-TOOL-PIN-01"
+    type: "tool"
+
+connections:
+  - from: "base.+z"
+    to: "m1.-x"
+  - from: "base.+x"
+    to: "m2.-y"
+  - from: "m1.+z"
+    to: "tool.-z"
+    angle_deg: 90.0
+
+# 4x4 homogeneous transforms, row-major.
+base_frame: [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1]
+tool_frame: [1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 60,  0, 0, 0, 1]

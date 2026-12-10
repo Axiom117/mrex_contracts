@@ -1,0 +1,9 @@
+# Disqualified candidate: a complete report that carries the reason.
+# Kept as an example because "invalid" is a normal outcome, not an error state.
+assembly_id: "asm-singular-demo-0002"
+is_valid: false
+failure_reason: "singularity at the home configuration"
+metrics:
+  workspace_volume: 0.0
+phi_score: -1.0
+weights_snapshot: {}
