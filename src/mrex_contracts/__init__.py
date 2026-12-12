@@ -14,8 +14,9 @@ The MATLAB mirror of every frame lives in ``matlab/+mrex/+contracts/``; both
 sides are pinned to the same bytes by ``tests/fixtures/*.golden.hex``.
 
 Language-neutral assets (``schemas/``, ``spi/``, ``grammar/``) are files, not
-imports. :mod:`mrex_contracts.paths` locates them via ``MREX_CONTRACTS_DIR`` so
-non-Python consumers never hardcode ``../../contracts``.
+imports. The wheel carries a generated snapshot under ``_assets`` so Python is
+self-contained, while non-Python consumers read the checkout through
+``MREX_CONTRACTS_DIR`` and never hardcode ``../../contracts``.
 """
 
 from .frames import (
@@ -48,7 +49,13 @@ from .manifest import (
     schema_path,
     validate_manifest,
 )
-from .paths import ContractAssetsNotFound, asset, contracts_dir, try_contracts_dir
+from .paths import (
+    ContractAssetsNotFound,
+    ContractVersionMismatch,
+    asset,
+    contracts_dir,
+    try_contracts_dir,
+)
 from .spi import IEndEffectorDriver, IKinematicModel, IManipulatorDriver, IPlugin, KernelContext
 
 __version__ = "0.1.0"
@@ -86,6 +93,7 @@ __all__ = [
     "IPlugin",
     "KernelContext",
     "ContractAssetsNotFound",
+    "ContractVersionMismatch",
     "asset",
     "contracts_dir",
     "try_contracts_dir",

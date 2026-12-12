@@ -12,29 +12,23 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
-MATLAB_CANDIDATES = [
-    shutil.which("matlab"),
-    "/Applications/MATLAB_R2025b.app/bin/matlab",
-    "/Applications/MATLAB_R2024b.app/bin/matlab",
-]
-
-
 def find_matlab() -> str | None:
-    for candidate in MATLAB_CANDIDATES:
-        if candidate and Path(candidate).is_file():
-            return candidate
-    return None
+    on_path = shutil.which("matlab")
+    if on_path:
+        return on_path
+    # MATLAB is not always on PATH on macOS; take the newest installed bundle.
+    bundles = sorted(Path("/Applications").glob("MATLAB_R*.app/bin/matlab"), reverse=True)
+    return str(bundles[0]) if bundles else None
 
 
 MATLAB = find_matlab()
 
 
-@pytest.mark.skipif(MATLAB is None, reason="MATLAB is not installed")
-def test_matlab_frames_match_python_golden_bytes():
+def run_matlab_suite(entrypoint: str, marker: str) -> str:
     command = (
         f"addpath('{ROOT / 'matlab'}'); "
         f"addpath('{ROOT / 'matlab' / 'tests'}'); "
-        f"run_frame_tests('{ROOT}')"
+        f"{entrypoint}('{ROOT}')"
     )
     proc = subprocess.run(
         [MATLAB, "-batch", command],
@@ -44,4 +38,15 @@ def test_matlab_frames_match_python_golden_bytes():
     )
     output = proc.stdout + proc.stderr
     assert proc.returncode == 0, output
-    assert "ALL MATLAB FRAME TESTS PASSED" in output, output
+    assert marker in output, output
+    return output
+
+
+@pytest.mark.skipif(MATLAB is None, reason="MATLAB is not installed")
+def test_matlab_frames_match_python_golden_bytes():
+    run_matlab_suite("run_frame_tests", "ALL MATLAB FRAME TESTS PASSED")
+
+
+@pytest.mark.skipif(MATLAB is None, reason="MATLAB is not installed")
+def test_matlab_resolves_the_same_contract_assets_as_python():
+    run_matlab_suite("run_contract_tests", "ALL MATLAB CONTRACT TESTS PASSED")

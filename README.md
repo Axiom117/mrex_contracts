@@ -4,8 +4,8 @@ L0 contract layer (SSOT) for the M-REx microkernel architecture. **No algorithms
 logic live here** — only language-neutral definitions plus validation.
 
 `contracts/` is consumed two ways: mounted into the superproject as a Git submodule at
-`contracts/`, and installed as an editable local Python package (`mrex-contracts`) so every module
-can `from mrex_contracts import ...` instead of hardcoding `../../contracts`.
+`contracts/`, and installed as a Python package (`mrex-contracts`, editable or from a wheel) so
+every module can `from mrex_contracts import ...` instead of hardcoding `../../contracts`.
 
 ## Contracts
 
@@ -186,8 +186,8 @@ headless MATLAB solver and an offline mock are interchangeable:
   `compute_jacobian`
 
 `KernelContext` is what the kernel hands `initialize`: `plugin_id`, `config`,
-`contracts_dir` (the same path `MREX_CONTRACTS_DIR` carries). Its L2 handle members
-(blackboard, event bus, artifact store) are added once T-C1..C3 exist — safe,
+`contracts_dir` (the injected `MREX_CONTRACTS_DIR`, or the Python package snapshot). Its L2 handle
+members (blackboard, event bus, artifact store) are added once T-C1..C3 exist — safe,
 because the kernel is the only implementer; `IPlugin` is the opposite case (every
 plugin implements it) so its four methods are fixed up front.
 
@@ -212,7 +212,17 @@ addpath('matlab');
 pose = mrex.contracts.Pose6D.unpack(bytes);   % 64 uint8 -> object
 bytes = pose.pack();                          % object -> 64 uint8
 s = pose.toStruct();                          % plain struct for legacy code
+
+[root, v] = mrex.contracts_dir();             % MREX_CONTRACTS_DIR, else this checkout
+schema = mrex.load_contract_schema('manifest.schema.json');
+spi = mrex.contract_asset('spi', 'IPlugin.yaml');   % path only; MATLAB has no YAML reader
 ```
+
+`load_contract_schema()` reads the same `schemas/` file the Python validator uses — it never copies
+or regenerates one, so there is no second source of truth. `contracts_dir()` returns the `VERSION`
+alongside the root so the caller (kernel bridge or plugin) can arbitrate it; MATLAB has no installed
+package snapshot. SPI documents under `spi/` are located, not parsed: YAML handling stays with the
+plugin that consumes it.
 
 ## Packaging
 
@@ -220,30 +230,35 @@ s = pose.toStruct();                          % plain struct for legacy code
 uv build      # -> dist/mrex_contracts-<ver>-py3-none-any.whl + .tar.gz
 ```
 
-- **wheel** carries the Python bindings only (frames, SPI protocols, path helpers). Import it and
-  use it; it needs no checkout.
+- **wheel** carries the Python bindings **and** a generated snapshot of `VERSION`, `schemas/` and
+  `spi/` under `mrex_contracts/_assets`. Import it and use it; it needs no checkout.
 - **sdist** carries the whole L0 layer — `VERSION`, `schemas/`, `spi/`, `matlab/`, `examples/`,
   `tests/` — because a source consumer also needs the language-neutral assets and the MATLAB SDK.
 
 A Python module cannot tell MATLAB where the YAML lives, so asset addressing is dual-track
-(6.2 §2.1): the kernel injects `MREX_CONTRACTS_DIR`, and the Python side reads it through
-`mrex_contracts.paths` instead of hardcoding `../../contracts`.
+(6.2 §2.1): the kernel injects `MREX_CONTRACTS_DIR` for non-Python consumers, while Python reads
+the snapshot inside its own package. Both tracks are pinned to the same `VERSION`.
 
 ```python
 from mrex_contracts import asset, contracts_dir
 
-contracts_dir()                                  # MREX_CONTRACTS_DIR, else the checkout
+contracts_dir()                                  # MREX_CONTRACTS_DIR (if version matches), else the package snapshot
 asset("schemas", "manifest.schema.json")         # resolve any language-neutral file
 ```
 
-Resolution order: `MREX_CONTRACTS_DIR` → checkout discovered above the module (editable installs
-and runs from the repo) → `ContractAssetsNotFound` with an actionable message. A wheel-only install
-has no assets *by design*: point `MREX_CONTRACTS_DIR` at the contracts checkout.
+Resolution order: `MREX_CONTRACTS_DIR` (must match the installed package's `VERSION`) → the bundled
+`_assets` snapshot → `ContractAssetsNotFound` with an actionable message. A plain wheel install is
+self-contained; a mismatch between an injected checkout and the installed package fails fast instead
+of silently validating against another contract version.
+
+MATLAB takes the same dual track, but ends at `mrex.contracts_dir()`: the injected
+`MREX_CONTRACTS_DIR` wins, otherwise the checkout containing `matlab/` is used — there is no wheel
+snapshot to fall back to. The returned `VERSION` is for the caller to arbitrate.
 
 Installing for a subrepo — no relative paths anywhere in its code:
 
 ```bash
-uv pip install -e ../mrex_contracts     # editable: assets resolved by walking up
+uv pip install -e ../mrex_contracts     # editable: the package and the checkout share one source tree
 ```
 
 ## Layout
@@ -264,8 +279,14 @@ mrex_contracts/
 │   ├── health.py                            # HealthState / HealthStatus
 │   ├── manifest.py                          # validate_manifest() over the manifest schema
 │   ├── documents.py                         # validate_assembly_spec() / validate_eval_report()
-│   └── paths.py                             # MREX_CONTRACTS_DIR dual-track asset lookup
-├── matlab/+mrex/+contracts/                 # struct mapping + pack/unpack per frame
+│   ├── paths.py                             # bundled asset lookup + version-checked override
+│   └── _assets/                             # generated snapshot of VERSION, schemas/, spi/
+├── scripts/sync_assets.py                   # refresh _assets after a contract change
+├── matlab/+mrex/
+│   ├── contracts_dir.m                      # MREX_CONTRACTS_DIR + checkout fallback
+│   ├── contract_asset.m                     # resolve schemas/ and spi/ files
+│   ├── load_contract_schema.m               # jsondecode an authoritative schema
+│   └── +contracts/                          # struct mapping + pack/unpack per frame
 ├── examples/
 │   ├── manifest.hal_microsupport.example.yaml           # python_adapter, priority 100
 │   ├── manifest.hal_mock_simulator.example.yaml         # python_inproc, priority 10
@@ -282,7 +303,7 @@ mrex_contracts/
 │   ├── test_documents.py                    # AssemblySpec / EvalReport contracts
 │   ├── test_typing.py                       # runs mypy over the dummy implementations
 │   ├── typing_dummies.py                    # typed IPlugin/driver implementations
-│   ├── test_paths.py                        # dual-track asset resolution
+│   ├── test_paths.py                        # bundled snapshot + injected-checkout resolution
 │   ├── test_distribution.py                 # wheel/sdist completeness + isolated import
 │   └── fixtures/*.golden.{hex,json}         # bytes pinned across Python and MATLAB
 ├── MANIFEST.in                              # sdist carries the whole L0 layer
@@ -299,11 +320,12 @@ isolation. Documents may be JSON or YAML; schemas validate the parsed object.
   `TargetBatch`) — implemented in Python and MATLAB, byte-pinned by shared golden fixtures.
 - Text contracts `AssemblySpec` / `EvalReport` — schema + validator; provisional sub-shapes documented
   as open.
-- SPI protocols — `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` implemented in
-  both the language-neutral `spi/*.yaml` specs and Python protocols, bound by tests;
-  `IPlugin` deferred to the kernel lifecycle work.
+- SPI protocols — `IPlugin` / `KernelContext` and the driver SPIs implemented in both the
+  language-neutral `spi/*.yaml` specs and Python protocols, bound by tests.
+- MATLAB SDK — frame pack/unpack plus `contracts_dir()` / `contract_asset()` /
+  `load_contract_schema()`; schemas and SPI specs are read from the L0 root, never copied.
 - Packaging: wheel + sdist verified by `tests/test_distribution.py` (sdist completeness, isolated
-  wheel import from an unrelated cwd).
+  wheel import and asset resolution from an unrelated cwd).
 - Python (pydantic) bindings planned for the text contracts; the JSON Schemas stay authoritative.
 
 ## Tests

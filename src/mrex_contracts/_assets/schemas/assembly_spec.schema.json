@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mrex:contracts:assembly_spec:0.1.0",
+  "title": "AssemblySpec",
+  "description": "Modular assembly produced by the design domain and consumed by the kinematics engine. Only the top-level skeleton is frozen here: the module/port vocabulary still belongs to the IV-chapter DSL that is not yet specified, so module nodes and port links accept extra fields. Tightening them later is a MINOR change; renaming a top-level field is MAJOR.",
+  "type": "object",
+  "required": ["spec_version", "assembly_id", "dof_type", "modules", "connections"],
+  "additionalProperties": false,
+  "properties": {
+    "spec_version": { "$ref": "#/$defs/semver" },
+    "assembly_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique candidate id. Stable across re-runs of the same design."
+    },
+    "topology_hash": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Hash of the topology only (not the dimensions), so topology and size variants of one design group together for the two-stage pruning."
+    },
+    "dof_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Motion-characteristic label, e.g. 3T2R or 6-DOF. Free-form on purpose: the vocabulary is still moving and over-constraining it now would reject valid mechanisms."
+    },
+    "aruco_id": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "Physical identity of the built mechanism, bound to the ArUco marker pasted on it. Null while the candidate is still digital. Bounded to uint16 because this value travels in Pose6D.body_id on the real-time path - the two contracts must agree or the id would truncate silently at the vision boundary."
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Instantiated modules.",
+      "items": { "$ref": "#/$defs/module" }
+    },
+    "connections": {
+      "type": "array",
+      "description": "Port-to-port links. May be empty for a single-module assembly.",
+      "items": { "$ref": "#/$defs/port_link" }
+    },
+    "base_frame": { "$ref": "#/$defs/transform3d" },
+    "tool_frame": { "$ref": "#/$defs/transform3d" }
+  },
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "transform3d": {
+      "type": "array",
+      "description": "4x4 homogeneous transform, 16 numbers row-major, right-handed. Array rather than an object so it maps directly onto a NumPy/MATLAB matrix with no field naming to disagree about.",
+      "items": { "type": "number" },
+      "minItems": 16,
+      "maxItems": 16
+    },
+    "module": {
+      "type": "object",
+      "description": "One instantiated module. PROVISIONAL: only instance_id and model are pinned. The module-type and parameter vocabulary is defined by the IV-chapter DSL, so unknown fields are allowed and will be tightened once that DSL is ratified.",
+      "required": ["instance_id", "model"],
+      "properties": {
+        "instance_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique within the document; the prefix of a port address such as m1.+x."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Standard module-library type identifier."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Role in the assembly (e.g. base, frame, joint, tool, custom). Provisional."
+        },
+        "params": {
+          "type": "object",
+          "description": "Dimensional parameters for this instance. Open: the parameter set is per model type."
+        }
+      }
+    },
+    "port_link": {
+      "type": "object",
+      "description": "Connection between two module ports. PROVISIONAL: the port vocabulary (+x/-x/faceXPlus/...) is still being reconciled, so the addresses are free strings and unknown fields are allowed.",
+      "required": ["from", "to"],
+      "properties": {
+        "from": {
+          "type": "string",
+          "pattern": "^[^.\\s]+\\.[^.\\s]+$",
+          "description": "Source port address, <instance_id>.<port>."
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[^.\\s]+\\.[^.\\s]+$",
+          "description": "Target port address, <instance_id>.<port>."
+        },
+        "angle_deg": {
+          "type": "number",
+          "description": "Assembly azimuth about the joint axis, in degrees."
+        }
+      }
+    }
+  }
+}

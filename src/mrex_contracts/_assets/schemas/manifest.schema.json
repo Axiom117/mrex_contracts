@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mrex:contracts:manifest:0.1.0",
+  "title": "PluginManifest",
+  "description": "Declarative plugin descriptor scanned by the L1 microkernel from adapters/*/manifest.yaml and modules/*/manifest.yaml. It is the only thing the kernel reads before touching a plugin, so it must fully declare what the plugin offers (provides), what it needs (requires), how it runs (runtime) and which L0 contract version it was built against (contract_version). Field semantics follow the microkernel spec: requires builds the dependency DAG, provides[].priority drives provider arbitration, and contract_version is arbitrated against contracts/VERSION.",
+  "type": "object",
+  "required": [
+    "plugin_id",
+    "domain",
+    "runtime",
+    "contract_version",
+    "entry",
+    "provides"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "plugin_id": {
+      "type": "string",
+      "description": "Stable dotted identifier, e.g. `hal.microsupport`. Unique across the whole system; used as the dependency target for instance-level `requires` entries and as the key in logs, run snapshots and arbitration decisions.",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+    },
+    "description": {
+      "type": "string",
+      "description": "One-line human-readable purpose. Never parsed by the kernel.",
+      "minLength": 1
+    },
+    "domain": {
+      "type": "string",
+      "description": "Business domain owning the plugin. Synthesis and execution plugins are never loaded into the same workflow; the split exists to isolate offline computation jitter from the real-time control loop.",
+      "enum": ["synthesis", "execution"]
+    },
+    "runtime": {
+      "type": "string",
+      "description": "How the kernel materialises the plugin. `python_inproc` loads in the kernel process via importlib; `python_adapter` runs as a Python process, sharing the kernel interpreter unless `python_venv` names another one; `matlab_headless` drives a headless MATLAB worker.",
+      "enum": ["python_inproc", "matlab_headless", "python_adapter"]
+    },
+    "contract_version": {
+      "$ref": "#/$defs/semver"
+    },
+    "entry": {
+      "type": "string",
+      "description": "Importable/executable address of the plugin. For Python runtimes it is `module.path:Symbol`; for `matlab_headless` it is the `.m` entry file (or function name) relative to the plugin root.",
+      "minLength": 1
+    },
+    "provides": {
+      "type": "array",
+      "description": "SPI capabilities this plugin offers. At least one entry: a plugin that provides nothing cannot be routed to and is a manifest error.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["interface"],
+        "additionalProperties": false,
+        "properties": {
+          "interface": {
+            "type": "string",
+            "description": "SPI name declared in L0 contracts/spi. Closed set so that a typo fails at load time instead of silently registering an unreachable provider. Adding an SPI is a MINOR contract bump; removing or renaming one is MAJOR.",
+            "enum": [
+              "IManipulatorDriver",
+              "IEndEffectorDriver",
+              "IKinematicModel"
+            ]
+          },
+          "capability": {
+            "type": "string",
+            "description": "Free-form capability tag within the interface, e.g. `micro_positioning_6dof` or `symbolic_fk_ik`. Lets the workflow orchestrator request a narrower skill than the whole interface.",
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "priority": {
+            "type": "integer",
+            "description": "Provider arbitration rank within one interface slot: higher wins. When the primary provider fails to initialize or handshake, the kernel falls back to the next highest (e.g. real hardware 100 -> mock 10). Omit to accept the default 50.",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      }
+    },
+    "requires": {
+      "type": "array",
+      "description": "Dependencies used to build the load DAG. Two forms, distinguished by the `I`-prefix convention from the SPI spec: `I<Name>` means 'any provider of this capability' and is satisfied by arbitration; a dotted id means 'this specific plugin'. Entries create edges, so the set must be acyclic.",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(I[A-Z][A-Za-z0-9]*|[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+)$"
+      }
+    },
+    "python_venv": {
+      "type": "string",
+      "description": "Optional interpreter override for Python runtimes. Present: the kernel launches the plugin in an isolated subprocess using exactly this interpreter (relative paths resolve against the superproject root). Absent: the kernel uses its own interpreter, loading the plugin in-process via importlib or in a same-environment subprocess. Ignored by `matlab_headless`.",
+      "minLength": 1
+    },
+    "config_schema": {
+      "type": "string",
+      "description": "JSON Schema validating this plugin's own config document, e.g. `configs/schemas/microsupport.schema.json`. Kept out of this manifest so plugin config evolves without touching the manifest contract.",
+      "pattern": "^[^/][^\\s]*\\.json$"
+    }
+  },
+  "allOf": [
+    {
+      "description": "Python runtimes must expose an importable `module:Symbol` entry.",
+      "if": {
+        "required": ["runtime"],
+        "properties": {
+          "runtime": { "enum": ["python_inproc", "python_adapter"] }
+        }
+      },
+      "then": {
+        "properties": {
+          "entry": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "description": "SemVer 2.0.0. Arbitrated against contracts/VERSION on load: MAJOR mismatch fails fast, plugin MINOR newer than base is blocked, PATCH is transparent.",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    }
+  }
+}

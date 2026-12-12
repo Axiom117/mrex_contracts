@@ -1,15 +1,8 @@
 """Behaviour contracts (SPI) for the M-REx microkernel.
 
-Callers program against these protocols only - never against a concrete driver -
-so real hardware, a headless MATLAB solver and an offline mock are
-interchangeable (6.2 §2.3).
+These are the interfaces that plugins and other components must implement or use to interact with the microkernel. Callers program against these protocols only - never against a concrete driver - so real hardware, a headless MATLAB solver and an offline mock are interchangeable (6.2 §2.3).
 
-``IPlugin`` and ``KernelContext`` are the lifecycle pair. Only the members the
-spec fixes are declared here: the L2 service handles (blackboard, event bus,
-artifact store) become ``KernelContext`` members once T-C1..C3 define them, which
-is an additive MINOR change because the kernel is the sole implementer and plugins
-are only consumers. ``IPlugin`` itself is the opposite case - every plugin
-implements it - so its four methods are fixed now and must not grow casually.
+``IPlugin`` and ``KernelContext`` are the lifecycle pair. Only the members the spec fixes are declared here: the L2 service handles (blackboard, event bus, artifact store) become ``KernelContext`` members once T-C1..C3 define them, which is an additive MINOR change because the kernel is the sole implementer and plugins are only consumers. ``IPlugin`` itself is the opposite case - every plugin implements it - so its four methods are fixed now and must not grow casually.
 """
 
 from __future__ import annotations
@@ -109,7 +102,7 @@ class KernelContext(Protocol):
     """Plugin-scoped configuration, already validated against its config schema."""
 
     contracts_dir: Path
-    """Absolute path to the L0 contract root (same value as ``MREX_CONTRACTS_DIR``)."""
+    """Absolute contract root: the injected ``MREX_CONTRACTS_DIR``, else the package snapshot."""
 
 
 @runtime_checkable

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mrex:contracts:eval_report:0.1.0",
+  "title": "EvalReport",
+  "description": "Multi-objective evaluation of one assembly, produced by the evaluation suite and consumed by the DAG orchestrator for two-stage pruning. Every field the microkernel spec names is pinned; nothing speculative is added, so this can be ratified without touching consumers. Flat and self-contained on purpose: a report is a leaf artifact, never a node in a graph.",
+  "type": "object",
+  "required": ["assembly_id", "is_valid", "metrics", "phi_score", "weights_snapshot"],
+  "additionalProperties": false,
+  "properties": {
+    "assembly_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The evaluated assembly. Links back to AssemblySpec.assembly_id."
+    },
+    "model_uri": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Artifact-store URI of the kinematics package this report was computed against, e.g. mrex://artifacts/synthesis/wf_s3/<run_id>/model_pkg. Absent when the evaluation ran before registration."
+    },
+    "is_valid": {
+      "type": "boolean",
+      "description": "False when the candidate is disqualified (singularity, or a workspace below the task minimum). A false report is still a complete report - it carries failure_reason and whatever metrics could be computed."
+    },
+    "failure_reason": {
+      "type": ["string", "null"],
+      "description": "Why is_valid is false. Required in spirit when is_valid is false, but not enforced here: the producer may only know a code, and inventing a mandatory string would force filler text."
+    },
+    "metrics": {
+      "type": "object",
+      "description": "Normalized metric values, keyed by metric name. Open by design - the metric set grows with the research, and an unknown metric must not invalidate an otherwise usable report. Known keys: workspace_volume, dexterity_index, error_sensitivity, min_stiffness.",
+      "additionalProperties": { "type": "number" }
+    },
+    "phi_score": {
+      "type": "number",
+      "description": "Scalar objective Phi computed from metrics using weights_snapshot. Lower or higher is better is a convention of the weight set, not of this contract."
+    },
+    "weights_snapshot": {
+      "type": "object",
+      "description": "The Phi weights actually used, recorded so a score can be reproduced after the tuning config moves on.",
+      "additionalProperties": { "type": "number" }
+    }
+  }
+}
