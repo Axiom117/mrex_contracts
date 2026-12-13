@@ -1,10 +1,12 @@
 """Fixed-size binary frames for the real-time data plane.
 
-Layouts are authoritative in the microkernel spec (6.2 §2.2). Every frame is
-64 bytes, little-endian, with no implicit padding: the ``struct.Struct`` format
-in each class *is* the contract, and ``matlab/+mrex/+contracts/*.m`` reads the
-same offsets. ``tests/fixtures/*.golden.hex`` pins the exact bytes both sides
-must produce, so a layout change cannot silently pass.
+Logical DTO fields, primitive types, units, and defaults are authoritative in
+``schemas/<frame>.schema.json``. Binary layouts follow the microkernel spec
+(6.2 §2.2): every scalar frame is 64 bytes, little-endian, with no implicit
+padding. The ``struct.Struct`` formats and ``matlab/+mrex/+contracts/*.m`` are
+language bindings, not independent field definitions.
+``tests/test_frame_schemas.py`` binds their logical shape to the schemas, while
+``tests/fixtures/*.golden.hex`` pins the exact bytes both sides must produce.
 
 These classes stay stdlib-only on purpose: L0 has zero runtime dependencies, so
 any module - with an empty virtualenv - can import them.

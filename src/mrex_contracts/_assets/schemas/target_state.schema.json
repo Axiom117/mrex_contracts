@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mrex:contracts:target_state:0.1.0",
+  "title": "TargetState",
+  "description": "Authoritative logical DTO for one detected target, including centroid, orientation, OBB dimensions, and tracking identity. Binary offsets and padding are specified separately by the real-time frame layout and pinned by golden-byte tests. JSON/YAML is a diagnostic representation; the real-time transport is binary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["timestamp_ns", "xyz", "quat_xyzw", "length_mm", "width_mm", "confidence", "instance_id", "class_id", "flags"],
+  "properties": {
+    "timestamp_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "x-mrex-type": "uint64",
+      "x-mrex-unit": "ns",
+      "description": "Hardware sampling monotonic-clock timestamp."
+    },
+    "xyz": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number", "x-mrex-type": "float64" },
+      "default": [0.0, 0.0, 0.0],
+      "x-mrex-unit": "mm",
+      "description": "Target centroid in three-dimensional coordinates, ordered x, y, z."
+    },
+    "quat_xyzw": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": { "type": "number", "x-mrex-type": "float32" },
+      "default": [0.0, 0.0, 0.0, 1.0],
+      "description": "Target orientation in x, y, z, w order. It can encode a 2D OBB in-plane yaw without discontinuity and remains usable for a future 3D pose."
+    },
+    "length_mm": {
+      "type": "number",
+      "default": 0.0,
+      "x-mrex-type": "float32",
+      "x-mrex-unit": "mm",
+      "description": "Physical length of the OBB major axis."
+    },
+    "width_mm": {
+      "type": "number",
+      "default": 0.0,
+      "x-mrex-type": "float32",
+      "x-mrex-unit": "mm",
+      "description": "Physical length of the OBB minor axis."
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.0,
+      "x-mrex-type": "float32",
+      "description": "Target detection confidence in the closed interval [0, 1]."
+    },
+    "instance_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "x-mrex-type": "uint16",
+      "description": "Temporal tracking identifier, for example one assigned by ByteTrack."
+    },
+    "class_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 0,
+      "x-mrex-type": "uint8",
+      "x-mrex-values": {
+        "DROSOPHILA_OOCYTE": 1
+      },
+      "description": "Target class identifier. Known IDs are listed in x-mrex-values; unknown IDs remain decodable for forward compatibility."
+    },
+    "flags": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 0,
+      "x-mrex-type": "uint8",
+      "x-mrex-values": {
+        "VALID": 1,
+        "IN_FOCAL_PLANE": 2,
+        "SELECTED": 4
+      },
+      "description": "State bitmask. Known bit values are listed in x-mrex-values; zero means no bits are set."
+    }
+  }
+}

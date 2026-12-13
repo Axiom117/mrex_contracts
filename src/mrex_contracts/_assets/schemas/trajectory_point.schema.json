@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mrex:contracts:trajectory_point:0.1.0",
+  "title": "TrajectoryPoint",
+  "description": "Authoritative logical DTO for one streamed trajectory setpoint. Binary offsets and padding are specified separately by the real-time frame layout and pinned by golden-byte tests. JSON/YAML is a diagnostic representation; the real-time transport is binary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["point_id", "mode", "override_flag", "feedforward_dt_ms", "target_values"],
+  "properties": {
+    "point_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 0,
+      "x-mrex-type": "uint32",
+      "description": "Monotonically increasing trajectory-point identifier."
+    },
+    "mode": {
+      "type": "integer",
+      "enum": [0, 1, 2],
+      "default": 0,
+      "x-mrex-type": "uint8",
+      "x-mrex-values": {
+        "JOINT_PTP": 0,
+        "CARTESIAN_STREAM": 1,
+        "MACRO_MICRO_FOCUS": 2
+      },
+      "description": "Closed motion-mode set controlling interpretation of target_values."
+    },
+    "override_flag": {
+      "type": "boolean",
+      "default": false,
+      "x-mrex-type": "bool",
+      "description": "When true, immediately abort the in-flight interpolation and cut over to this target. The binary layout encodes this Boolean in one uint8 field."
+    },
+    "feedforward_dt_ms": {
+      "type": "number",
+      "default": 0.0,
+      "x-mrex-type": "float32",
+      "x-mrex-unit": "ms",
+      "description": "Expected interpolation period or feedforward time window."
+    },
+    "target_values": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": { "type": "number", "x-mrex-type": "float64" },
+      "default": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+      "description": "Six joint displacements for JOINT_PTP, or Cartesian pose [x, y, z, rx, ry, rz] for streaming. Units and interpretation follow mode and the target device."
+    },
+    "reserved0": {
+      "type": "integer",
+      "const": 0,
+      "default": 0,
+      "x-mrex-type": "uint16",
+      "description": "Reserved alignment field, fixed to zero in this contract version. Binary readers retain it during byte-level decoding but must not assign it semantics."
+    },
+    "reserved1": {
+      "type": "integer",
+      "const": 0,
+      "default": 0,
+      "x-mrex-type": "uint32",
+      "description": "Reserved alignment field, fixed to zero in this contract version. Binary readers retain it during byte-level decoding but must not assign it semantics."
+    }
+  }
+}

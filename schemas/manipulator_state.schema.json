@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mrex:contracts:manipulator_state:0.1.0",
+  "title": "ManipulatorState",
+  "description": "Authoritative logical DTO for executor encoder feedback and controller state. Binary offsets and padding are specified separately by the real-time frame layout and pinned by golden-byte tests. JSON/YAML is a diagnostic representation; the real-time transport is binary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["timestamp_ns", "joint_positions", "seq", "device_id", "state_flags"],
+  "properties": {
+    "timestamp_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "x-mrex-type": "uint64",
+      "x-mrex-unit": "ns",
+      "description": "Controller sampling monotonic-clock timestamp."
+    },
+    "joint_positions": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": { "type": "number", "x-mrex-type": "float64" },
+      "default": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+      "description": "Current encoder displacement or joint angle for up to six axes. Units are mm or rad according to device_id; unused trailing axes are zero-filled."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 0,
+      "x-mrex-type": "uint32",
+      "description": "Feedback packet sequence number."
+    },
+    "device_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "x-mrex-type": "uint16",
+      "x-mrex-values": {
+        "MICROSUPPORT": 1,
+        "UR3E": 2,
+        "MOCK_SIMULATOR": 3
+      },
+      "description": "Executor identifier. Known IDs are listed in x-mrex-values; unknown nonzero IDs remain decodable for forward compatibility."
+    },
+    "state_flags": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "x-mrex-type": "uint16",
+      "x-mrex-values": {
+        "SERVO_ENABLED": 1,
+        "MOVING": 2,
+        "LIMIT_OR_ESTOP": 4
+      },
+      "description": "Controller state bitmask. Known bit values are listed in x-mrex-values; zero means no bits are set."
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mrex:contracts:tool_state:0.1.0",
+  "title": "ToolState",
+  "description": "Authoritative logical DTO for an axisymmetric tool represented by a tip point and unit axis. Binary offsets and padding are specified separately by the real-time frame layout and pinned by golden-byte tests. JSON/YAML is a diagnostic representation; the real-time transport is binary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["timestamp_ns", "tip_xyz", "axis_vec", "seq", "tool_id", "flags", "confidence_q16"],
+  "properties": {
+    "timestamp_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "x-mrex-type": "uint64",
+      "x-mrex-unit": "ns",
+      "description": "Vision sampling monotonic-clock timestamp."
+    },
+    "tip_xyz": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number", "x-mrex-type": "float64" },
+      "default": [0.0, 0.0, 0.0],
+      "x-mrex-unit": "mm",
+      "description": "Tool-tip reference point in the world or camera base frame, ordered x, y, z."
+    },
+    "axis_vec": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number", "x-mrex-type": "float64" },
+      "default": [0.0, 0.0, 1.0],
+      "description": "Unit direction along the tool axis toward its tip. Together with tip_xyz this represents a 5-DOF ray without redundant roll. Norm enforcement is a domain rule."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 0,
+      "x-mrex-type": "uint32",
+      "description": "Monotonically increasing frame sequence number."
+    },
+    "tool_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 0,
+      "x-mrex-type": "uint8",
+      "description": "Tool type or instance identifier."
+    },
+    "flags": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255,
+      "default": 0,
+      "x-mrex-type": "uint8",
+      "x-mrex-values": {
+        "DETECTED": 1,
+        "TIP_ON_FOCUS_BASELINE": 2
+      },
+      "description": "State bitmask. Known bit values are listed in x-mrex-values; zero means no bits are set."
+    },
+    "confidence_q16": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "x-mrex-type": "uint16",
+      "description": "Contour-fitting confidence encoded as an unsigned Q0.16 value, linearly mapping 0..65535 to 0.0..1.0."
+    }
+  }
+}

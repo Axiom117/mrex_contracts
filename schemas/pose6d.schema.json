@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mrex:contracts:pose6d:0.1.0",
+  "title": "Pose6D",
+  "description": "Authoritative logical DTO for a 6-DOF rigid-body pose. This schema owns field names, primitive types, units, constraints, defaults, and known symbolic values. Binary offsets and padding are specified separately by the real-time frame layout and pinned by golden-byte tests. JSON/YAML is a diagnostic representation; the real-time transport is binary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["timestamp_ns", "xyz", "quat_xyzw", "seq", "reproj_error_px", "body_id", "flags"],
+  "properties": {
+    "timestamp_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "x-mrex-type": "uint64",
+      "x-mrex-unit": "ns",
+      "description": "Hardware sampling monotonic-clock timestamp."
+    },
+    "xyz": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number", "x-mrex-type": "float64" },
+      "default": [0.0, 0.0, 0.0],
+      "x-mrex-unit": "mm",
+      "description": "Translation of the rigid-body reference frame, ordered x, y, z."
+    },
+    "quat_xyzw": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": { "type": "number", "x-mrex-type": "float32" },
+      "default": [0.0, 0.0, 0.0, 1.0],
+      "description": "Orientation quaternion in x, y, z, w order. Unit norm is a domain rule, not a wire-format rule."
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 0,
+      "x-mrex-type": "uint32",
+      "description": "Monotonically increasing frame sequence number."
+    },
+    "reproj_error_px": {
+      "type": "number",
+      "default": 0.0,
+      "x-mrex-type": "float32",
+      "x-mrex-unit": "px",
+      "description": "ArUco corner reprojection error, indicating pose-estimation quality."
+    },
+    "body_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "x-mrex-type": "uint16",
+      "description": "Rigid-body or ArUco marker ID. Shares its uint16 range with AssemblySpec.aruco_id."
+    },
+    "flags": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "x-mrex-type": "uint16",
+      "x-mrex-values": {
+        "VALID": 1,
+        "REPROJECTION_IN_TOLERANCE": 2
+      },
+      "description": "State bitmask. Known bit values are listed in x-mrex-values; zero means no bits are set."
+    },
+    "reserved": {
+      "type": "array",
+      "const": [0, 0, 0, 0],
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255,
+        "x-mrex-type": "uint8"
+      },
+      "default": [0, 0, 0, 0],
+      "description": "Reserved alignment bytes, fixed to zero in this contract version. Binary readers retain them during byte-level decoding but must not assign them semantics."
+    }
+  }
+}

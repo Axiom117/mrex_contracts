@@ -52,6 +52,8 @@ def test_wheel_contains_the_python_bindings(dists):
         "mrex_contracts/py.typed",
         "mrex_contracts/_assets/VERSION",
         "mrex_contracts/_assets/schemas/manifest.schema.json",
+        "mrex_contracts/_assets/schemas/pose6d.schema.json",
+        "mrex_contracts/_assets/schemas/target_batch.schema.json",
         "mrex_contracts/_assets/spi/IManipulatorDriver.yaml",
     ):
         assert expected in names, f"{expected} missing from the wheel"
@@ -65,6 +67,10 @@ def test_sdist_carries_the_whole_l0_layer(dists):
     required = ["VERSION", "README.md", "pyproject.toml", "schemas/manifest.schema.json"]
     required += ["spi/IManipulatorDriver.yaml", "spi/IEndEffectorDriver.yaml", "spi/IKinematicModel.yaml"]
     required += ["src/mrex_contracts/_assets/VERSION", "src/mrex_contracts/_assets/schemas/manifest.schema.json"]
+    required += [f"schemas/{name}.schema.json" for name in
+                 ("pose6d", "tool_state", "manipulator_state", "trajectory_point", "target_state", "target_batch")]
+    required += [f"src/mrex_contracts/_assets/schemas/{name}.schema.json" for name in
+                 ("pose6d", "tool_state", "manipulator_state", "trajectory_point", "target_state", "target_batch")]
     required += [f"matlab/+mrex/+contracts/{c}.m" for c in
                  ("Pose6D", "ToolState", "ManipulatorState", "TrajectoryPoint")]
     required += ["matlab/+mrex/contracts_dir.m", "matlab/+mrex/contract_asset.m",
@@ -76,36 +82,58 @@ def test_sdist_carries_the_whole_l0_layer(dists):
     assert not missing, f"sdist is incomplete, missing: {missing}"
 
 
-def test_wheel_imports_and_resolves_assets_without_any_checkout(dists, tmp_path):
-    """Install the wheel into an isolated dir and use it from an unrelated cwd."""
+def test_wheel_installs_in_an_isolated_virtualenv_without_any_checkout(dists, tmp_path):
+    """Install the wheel with pip in a new venv and run it from an unrelated cwd."""
     wheel, _ = dists
-    extract = tmp_path / "site"
-    with zipfile.ZipFile(wheel) as archive:
-        archive.extractall(extract)
-
+    venv = tmp_path / "venv"
     elsewhere = tmp_path / "subrepo_workdir"
     elsewhere.mkdir()
+    subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    proc = subprocess.run(
+        [str(python), "-m", "pip", "install", "--no-deps", "--no-index", str(wheel)],
+        cwd=elsewhere, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
     code = (
-        "import sys\n"
-        "sys.path.insert(0, sys.argv[1])\n"
         "import mrex_contracts\n"
         "from mrex_contracts import Pose6D, asset, contracts_dir\n"
-        "assert mrex_contracts.__file__.startswith(sys.argv[1]), mrex_contracts.__file__\n"
         "assert contracts_dir().name == '_assets', contracts_dir()\n"
-        "assert asset('schemas', 'manifest.schema.json').is_file()\n"
+        "assert asset('schemas', 'pose6d.schema.json').is_file()\n"
         "raw = Pose6D(timestamp_ns=7).to_bytes()\n"
         "assert len(raw) == 64\n"
         "assert Pose6D.from_bytes(raw).timestamp_ns == 7\n"
-        "print('ISOLATED_IMPORT_OK')\n"
+        "print('ISOLATED_WHEEL_INSTALL_OK')\n"
     )
     env = {key: value for key, value in os.environ.items() if key != "MREX_CONTRACTS_DIR"}
     proc = subprocess.run(
-        [sys.executable, "-E", "-c", code, str(extract)],
-        cwd=elsewhere,
-        capture_output=True,
-        text=True,
-        env=env,
+        [str(python), "-I", "-c", code],
+        cwd=elsewhere, capture_output=True, text=True, env=env,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "ISOLATED_IMPORT_OK" in proc.stdout
+    assert "ISOLATED_WHEEL_INSTALL_OK" in proc.stdout
+
+
+def test_installed_wheel_rejects_a_mismatched_injected_checkout(dists, tmp_path):
+    """A bare wheel install must reject an injected checkout with another VERSION."""
+    wheel, _ = dists
+    venv = tmp_path / "venv"
+    subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    subprocess.run(
+        [str(python), "-m", "pip", "install", "--no-deps", "--no-index", str(wheel)],
+        check=True, capture_output=True,
+    )
+    injected = tmp_path / "injected"
+    (injected / "schemas").mkdir(parents=True)
+    (injected / "spi").mkdir()
+    (injected / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+    env = dict(os.environ, MREX_CONTRACTS_DIR=str(injected))
+    proc = subprocess.run(
+        [str(python), "-I", "-c",
+         "from mrex_contracts import contracts_dir; contracts_dir()"],
+        cwd=tmp_path, capture_output=True, text=True, env=env,
+    )
+    assert proc.returncode != 0
+    assert "ContractVersionMismatch" in proc.stderr

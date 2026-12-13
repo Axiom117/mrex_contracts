@@ -12,8 +12,8 @@ every module can `from mrex_contracts import ...` instead of hardcoding `../../c
 | Contract | Kind | Boundary | File |
 | --- | --- | --- | --- |
 | `PluginManifest` | JSON Schema + validator | plugin ↔ L1 microkernel | `schemas/manifest.schema.json`, `src/mrex_contracts/manifest.py` |
-| `Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint`, `TargetState` | 64-byte binary frames | real-time data plane (blackboard, ZMQ, HAL) | `src/mrex_contracts/frames.py` + `matlab/+mrex/+contracts/` |
-| `TargetBatch` | 4096-byte binary frame | vision → blackboard (one OS page) | same |
+| `Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint`, `TargetState` | JSON Schema + 64-byte binary frame bindings | real-time data plane (blackboard, ZMQ, HAL) | `schemas/<frame>.schema.json`, `src/mrex_contracts/frames.py`, `matlab/+mrex/+contracts/` |
+| `TargetBatch` | JSON Schema + 4096-byte binary frame binding | vision → blackboard (one OS page) | same |
 | `AssemblySpec` | JSON Schema | design domain → kinematics engine | `schemas/assembly_spec.schema.json` |
 | `EvalReport` | JSON Schema | evaluation suite → DAG orchestrator | `schemas/eval_report.schema.json` |
 | `IManipulatorDriver`, `IEndEffectorDriver`, `IKinematicModel` | SPI (behaviour) | callers ↔ any driver / solver | `spi/*.yaml` + `src/mrex_contracts/spi.py` |
@@ -138,10 +138,27 @@ itself.
 
 ## Real-time frames
 
-Four fixed 64-byte frames replace text serialization on the data plane: a producer
-writes ``to_bytes()`` into a shared-memory slot and any consumer — Python, MATLAB,
+Five fixed 64-byte DTOs and one 4096-byte batch replace text serialization on the data plane:
+a producer writes ``to_bytes()`` into a shared-memory slot and any consumer — Python, MATLAB,
 C# — reads the same bytes at the same offsets. Little-endian throughout, no implicit
 padding, so ``struct.unpack_from`` and MATLAB's ``typecast`` see identical fields.
+
+### Logical DTO schemas
+
+Each frame's authoritative logical definition lives at ``schemas/<snake_case_name>.schema.json``.
+These Draft 2020-12 schemas own field names, primitive types, units, constraints, defaults, and
+known symbolic values. ``x-mrex-type`` distinguishes the physical numeric type (for example,
+``uint16`` or ``float32``), ``x-mrex-unit`` records units, and ``x-mrex-values`` maps symbolic
+names to numeric IDs or flag bits. The standard JSON Schema keywords remain sufficient to validate
+diagnostic JSON/YAML representations; ``TargetBatch`` references ``TargetState`` rather than
+duplicating its fields.
+
+Change the logical DTO schema first, then align every language binding. The Python and MATLAB
+classes are mappings, not competing definitions. ``tests/test_frame_schemas.py`` binds their
+fields, defaults, primitive types, and known values to the schemas; golden-byte tests separately
+pin binary compatibility. Byte order, offsets, alignment, and frame sizes remain binary-layout
+concerns and are not encoded in these logical DTO schemas. Language bindings are currently
+maintained by hand; generating them from the schemas is planned follow-up work.
 
 | Frame | Offsets (bytes) |
 | --- | --- |
@@ -198,12 +215,6 @@ the Protocol disagree on a method name, a parameter name, or optionality.
 All protocols are `runtime_checkable` (member presence) **and** checked by mypy
 (signature agreement). Note that protocol attributes are invariant: a context
 implementation must annotate `config` as `Mapping[str, Any]`, not `dict`.
-
-Each interface also has a language-neutral document under `spi/` (validated by
-`schemas/spi.schema.json`) stating the method surface, parameter names and
-optionality. That is what a MATLAB or C# implementer reads — not the Python code.
-`tests/test_spi_spec.py` binds the two so they cannot drift: rename a parameter on
-one side and the suite fails.
 
 ## MATLAB SDK
 
@@ -268,13 +279,19 @@ mrex_contracts/
 ├── VERSION                                  # global L0 version (SemVer)
 ├── schemas/
 │   ├── manifest.schema.json                 # plugin ↔ L1 microkernel
+│   ├── pose6d.schema.json                   # authoritative logical binary DTO
+│   ├── tool_state.schema.json               #   + tool/manipulator/trajectory/target
+│   ├── target_batch.schema.json             #   → target_state.schema.json
+│   ├── assembly_spec.schema.json            # offline text DTO
+│   ├── eval_report.schema.json              # offline text DTO
 │   └── spi.schema.json                      # shape of the spi/ documents
 ├── spi/
-│   ├── IManipulatorDriver.yaml              # language-neutral method surface
+│   ├── IPlugin.yaml                         # language-neutral lifecycle method surface
+│   ├── IManipulatorDriver.yaml
 │   ├── IEndEffectorDriver.yaml
 │   └── IKinematicModel.yaml
 ├── src/mrex_contracts/
-│   ├── frames.py                            # Pose6D / ToolState / ManipulatorState / TrajectoryPoint
+│   ├── frames.py                            # frozen dataclass + struct bindings for all six frames
 │   ├── spi.py                               # IPlugin / KernelContext / driver SPIs
 │   ├── health.py                            # HealthState / HealthStatus
 │   ├── manifest.py                          # validate_manifest() over the manifest schema
@@ -293,7 +310,8 @@ mrex_contracts/
 │   └── manifest.synthesis_kinematic_engine.example.yaml # matlab_headless, synthesis
 ├── tests/
 │   ├── test_manifest_schema.py              # manifest shape + invariants
-│   ├── test_frames.py                       # 64-B layouts, offsets, golden bytes
+│   ├── test_frames.py                       # 64-B/4096-B layouts, offsets, golden bytes
+│   ├── test_frame_schemas.py                # DTO schemas ↔ Python/MATLAB bindings
 │   ├── test_spi.py                          # structural conformance
 │   ├── test_spi_spec.py                     # spi/*.yaml ↔ Python Protocol binding
 │   ├── test_package.py                      # version / export / MATLAB-mirror checks
@@ -304,29 +322,35 @@ mrex_contracts/
 │   ├── test_typing.py                       # runs mypy over the dummy implementations
 │   ├── typing_dummies.py                    # typed IPlugin/driver implementations
 │   ├── test_paths.py                        # bundled snapshot + injected-checkout resolution
-│   ├── test_distribution.py                 # wheel/sdist completeness + isolated import
+│   ├── test_distribution.py                 # wheel/sdist + isolated virtualenv installation
 │   └── fixtures/*.golden.{hex,json}         # bytes pinned across Python and MATLAB
 ├── MANIFEST.in                              # sdist carries the whole L0 layer
 └── README.md
 ```
 
-Schemas are **self-contained** (shared primitives inlined in `$defs`) so each contract validates in
-isolation. Documents may be JSON or YAML; schemas validate the parsed object.
+Text-contract schemas are **self-contained** (shared primitives inlined in `$defs`) so each
+validates in isolation. ``TargetBatch`` is the deliberate exception among frame DTOs: it references
+``TargetState`` by its schema ID instead of duplicating its definition. Documents may be JSON or
+YAML; schemas validate the parsed object.
 
 ## Status
 
 - `PluginManifest` v0.1.0 — draft; schema **and** `validate_manifest()` with structured errors.
 - Binary frames (`Pose6D`, `ToolState`, `ManipulatorState`, `TrajectoryPoint`, `TargetState`,
-  `TargetBatch`) — implemented in Python and MATLAB, byte-pinned by shared golden fixtures.
+  `TargetBatch`) — authoritative logical schemas, Python/MATLAB bindings aligned by tests, and
+  byte-pinned shared golden fixtures.
 - Text contracts `AssemblySpec` / `EvalReport` — schema + validator; provisional sub-shapes documented
   as open.
-- SPI protocols — `IPlugin` / `KernelContext` and the driver SPIs implemented in both the
-  language-neutral `spi/*.yaml` specs and Python protocols, bound by tests.
+- SPI protocols — `IPlugin` / `KernelContext`, `IManipulatorDriver`, `IEndEffectorDriver`,
+  and `IKinematicModel` are implemented in both the language-neutral `spi/*.yaml` specs
+  and Python protocols, bound by tests.
 - MATLAB SDK — frame pack/unpack plus `contracts_dir()` / `contract_asset()` /
   `load_contract_schema()`; schemas and SPI specs are read from the L0 root, never copied.
 - Packaging: wheel + sdist verified by `tests/test_distribution.py` (sdist completeness, isolated
-  wheel import and asset resolution from an unrelated cwd).
-- Python (pydantic) bindings planned for the text contracts; the JSON Schemas stay authoritative.
+  wheel installation in an isolated virtual environment, import, and asset resolution from an
+  unrelated cwd).
+- Binary bindings use standard-library frozen dataclasses and `struct`; the JSON Schemas stay
+  authoritative. Pydantic is not required by the zero-dependency L0 core.
 
 ## Tests
 

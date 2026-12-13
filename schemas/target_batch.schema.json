@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mrex:contracts:target_batch:0.1.0",
+  "title": "TargetBatch",
+  "description": "Authoritative logical DTO for a dynamically sized batch of TargetState items. Binary offsets, capacity padding, and the fixed-page layout are specified separately and pinned by golden-byte tests. JSON/YAML is a diagnostic representation; the real-time transport is binary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["frame_seq", "timestamp_ns", "valid_count", "camera_id", "items"],
+  "properties": {
+    "frame_seq": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "x-mrex-type": "uint64",
+      "description": "Monotonically increasing batch-frame sequence number."
+    },
+    "timestamp_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "default": 0,
+      "x-mrex-type": "uint64",
+      "x-mrex-unit": "ns",
+      "description": "Sampling timestamp shared by the batch."
+    },
+    "valid_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 63,
+      "default": 0,
+      "readOnly": true,
+      "x-mrex-type": "uint16",
+      "description": "Number of valid items, always derived from len(items). It is not independently settable; readers ignore slots beyond this count."
+    },
+    "camera_id": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 0,
+      "x-mrex-type": "uint16",
+      "description": "Identifier of the camera that produced this batch."
+    },
+    "reserved": {
+      "type": "array",
+      "const": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "minItems": 44,
+      "maxItems": 44,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255,
+        "x-mrex-type": "uint8"
+      },
+      "default": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "description": "Reserved header bytes, fixed to zero in this contract version. Binary readers retain them during byte-level decoding but must not assign them semantics."
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 63,
+      "items": { "$ref": "urn:mrex:contracts:target_state:0.1.0" },
+      "default": [],
+      "description": "Valid targets only. The binary writer zero-fills unused slots up to the fixed capacity; the logical DTO contains no unused slots."
+    }
+  }
+}
